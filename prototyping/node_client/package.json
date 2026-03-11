@@ -1,0 +1,9 @@
+{
+  "name": "finance5-api-client",
+  "version": "1.0.0",
+  "description": "Node.js client for Finance5 Perl API",
+  "main": "client.js",
+  "scripts": {
+    "start": "node client.js"
+  }
+}
