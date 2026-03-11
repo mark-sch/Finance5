@@ -9,7 +9,7 @@ use IO::Socket::UNIX;
 use JSON::PP;
 use DBI;
 use FindBin;
-use Cwd qw(abs_path);
+use Cwd qw(realpath);
 use File::Spec;
 use DateTime;
 use PDF::API2;
@@ -18,8 +18,23 @@ use MIME::Base64;
 
 my $PROJECT_ROOT;
 BEGIN {
-    my $bin = $FindBin::Bin;
-    $PROJECT_ROOT = abs_path(File::Spec->catdir($bin, '..', '..'));
+    # Bestimme das Verzeichnis des Skripts
+    my $script_path = $0;
+    unless (File::Spec->file_name_is_absolute($script_path)) {
+        # $ENV{PWD} enthält den Pfad OHNE Symlinks aufzulösen (im Gegensatz zu getcwd)
+        my $cwd = $ENV{PWD} || Cwd::getcwd();
+        $script_path = File::Spec->catfile($cwd, $script_path);
+    }
+    my $bin = (File::Spec->splitpath($script_path))[1];
+    $bin =~ s|/$||;
+    
+    # 2 Ebenen hoch: perl_service -> prototyping -> [Finance5|kivitendo-erp]
+    # Pfadkomponenten manipulieren statt '..' zu verwenden (damit bleibt Symlink erhalten)
+    my @dirs = File::Spec->splitdir($bin);
+    pop @dirs while @dirs && ($dirs[-1] eq '' || $dirs[-1] eq '/');  # trailing leer/'' entfernen
+    pop @dirs;  # perl_service entfernen
+    pop @dirs;  # prototyping entfernen
+    $PROJECT_ROOT = File::Spec->catdir(@dirs);
     unshift @INC, 
         File::Spec->catdir($PROJECT_ROOT, 'modules', 'fallback'),
         File::Spec->catdir($PROJECT_ROOT, 'modules', 'override'),
