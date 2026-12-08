@@ -5,7 +5,7 @@
 \newcommand{\lxlangcode} {<%template_meta.language.template_code%>}
 \newcommand{\lxmedia} {<%media%>}
 \newcommand{\lxcurrency} {<%currency%>}
-\newcommand{\kivicompany} {<%employee_company%>}
+\newcommand{\lxtitlebar} {<%titlebar%>}
 
 % settings: Einstellungen, Logo, Briefpapier, Kopfzeile, Fusszeile
 \input{insettings.tex}
@@ -18,21 +18,11 @@
 \begin{document}
 
 \ourfont
+
 \begin{minipage}[t]{8cm}
-  \scriptsize
-
-  {\color{gray}\underline{\firma\ $\cdot$ \strasse\ $\cdot$ \ort}}
-  \normalsize
-
-  \vspace*{0.3cm}
+  \vspace*{1.0cm}
 
   <%name%>
-
-  <%if department_1%><%department_1%><%end if%>
-
-  <%if department_2%><%department_2%><%end if%>
-
-  <%cp_givenname%> <%cp_name%>
 
   <%street%>
 
@@ -66,42 +56,19 @@
 
   \ansprechpartner:\hfill <%employee_name%>
 
-  \textTelefon \hfill <%employee_tel%>
-
-  \textEmail \hfill <%employee_email%>
+  <%if globalprojectnumber%> \projektnummer:\hfill <%globalprojectnumber%> <%end globalprojectnumber%>
 \end{minipage}
-<%if shiptoname%>
-  \vspace{0.8cm}
-  \scriptsize \underline{\abweichendeLieferadresse:}\\
-  \normalsize    <%shiptoname%>
-
-                 <%if shiptocontact%> <%shiptocontact%><%end if%>
-
-                 <%shiptodepartment_1%>
-
-                  <%shiptodepartment_2%>
-
-                  <%shiptostreet%>
-
-                  <%shiptozipcode%> <%shiptocity%>
-<%end if%>
 
 \vspace*{1.5cm}
 
 \hfill
 
-% Bei Kontaktperson Anrede nach Geschlecht unterscheiden.
-% Bei natürlichen Personen persönliche Anrede, sonst allgemeine Anrede.
-\ifthenelse{\equal{<%cp_name%>}{}}{
-  <%if natural_person%><%greeting%> <%name%>,<%else%>\anrede<%end if%>}{
+% Anrede nach Geschlecht unterscheiden
+\ifthenelse{\equal{<%cp_name%>}{}}{\anrede}{
   \ifthenelse{\equal{<%cp_gender%>}{f}}
     {\anredefrau}{\anredeherr} <%cp_title%> <%cp_name%>,}\\
-%\rechnungsformel\\
 
-<%if notes%>
-        <%notes%>
-<%end if%>
-
+\rechnungsformel\\
 
 \vspace{0.5cm}
 
@@ -159,11 +126,6 @@
           <%if serialnumber%> && \scriptsize \seriennummer: <%serialnumber%>\\<%end serialnumber%>
           <%if ean%> && \scriptsize \ean: <%ean%>\\<%end ean%>
           <%if projectnumber%> && \scriptsize \projektnummer: <%projectnumber%>\\<%end projectnumber%>
-          <%if customer_make%>
-            <%foreach customer_make%>
-              \ifthenelse{\equal{<%customer_make%>}{<%name%>}}{&& \kundenartnr: <%customer_model%>\\}{}
-            <%end foreach%>
-          <%end if%>
 
           \\[-0.8em]
 <%end number%>
@@ -173,15 +135,17 @@
 
 \vspace{0.2cm}
 
+<%if notes%>
+        \vspace{5mm}
+        <%notes%>
+        \vspace{5mm}
+<%end if%>
+
 \ifthenelse{\equal{<%deliverydate%>}{}}{\leistungsdatumGleichRechnungsdatum}{\lieferungErfolgtAm ~<%deliverydate%>.} \\
 
 <%if payment_terms%>
   \zahlung ~<%payment_terms%>\\
 <%end payment_terms%>
-
-<%if delivery_term%>
-  \lieferung ~<%delivery_term.description_long%>\\
-<%end delivery_term%>
 
 <%if ustid%>\ihreustid ~<%ustid%>.\\<%end if%>
 
@@ -194,3 +158,4 @@
   <%employee_name%>
 
 \end{document}
+

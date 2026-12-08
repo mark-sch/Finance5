@@ -5,7 +5,7 @@
 \newcommand{\lxlangcode} {<%template_meta.language.template_code%>}
 \newcommand{\lxmedia} {<%media%>}
 \newcommand{\lxcurrency} {<%currency%>}
-\newcommand{\kivicompany} {<%employee_company%>}
+\newcommand{\lxtitlebar} {<%titlebar%>}
 
 % settings: Einstellungen, Logo, Briefpapier, Kopfzeile, Fusszeile
 \input{insettings.tex}
@@ -20,38 +20,18 @@
 \ourfont
 
 \begin{minipage}[t]{8cm}
-  \scriptsize
-  {\color{gray}\underline{\firma\ $\cdot$ \strasse\ $\cdot$ \ort}}
-  \normalsize
+  \vspace*{1.0cm}
 
-  \vspace*{0.3cm}
-  \ifthenelse{\equal{<%shiptoname%>}{}}{ % KEINE ABWEICHENDE LIEFERADRESSE
+  <%name%>
 
-    <%name%>
+  <%street%>
 
-    <%street%>
+  ~
 
-    ~
+  <%zipcode%> <%city%>
 
-    <%zipcode%> <%city%>
-
-    <%country%>
-
-  }{ % ABWEICHENDE LIEFERADRESSE (Aus Stammdaten oder Beleg)
-
-    <%shiptoname%>
-
-    <%shiptostreet%>
-
-    ~
-
-    <%shiptozipcode%> <%shiptocity%>
-
-    <%shiptocountry%>
-  } % ende ifthenelse LIEFERADRESSE
+  <%country%>
 \end{minipage}
-
-
 \hfill
 \begin{minipage}[t]{6cm}
   \hfill{\LARGE\textbf{\lieferschein}}
@@ -71,10 +51,6 @@
   <%if ordnumber%>\auftragsnummer:\hfill <%ordnumber%><%end if%>
 
   \ansprechpartner:\hfill <%employee_name%>
-
-  \textTelefon \hfill <%employee_tel%>
-
-  \textEmail \hfill <%employee_email%>
 
   <%if globalprojectnumber%> \projektnummer:\hfill <%globalprojectnumber%> <%end globalprojectnumber%>
 \end{minipage}
@@ -116,7 +92,7 @@
 
 % eigentliche Tabelle
 <%foreach number%>
-          <%position%> &
+          <%runningnumber%> &
           <%number%> &
           \textbf{<%description%>}&
           <%qty%> <%unit%> \\*  % kein Umbruch nach der ersten Zeile, damit Beschreibung und Langtext nicht getrennt werden
@@ -126,12 +102,7 @@
           <%if serialnumber%> && \scriptsize \seriennummer: <%serialnumber%>\\<%end serialnumber%>
           <%if ean%> && \scriptsize \ean: <%ean%>\\<%end ean%>
           <%if projectnumber%> && \scriptsize \projektnummer: <%projectnumber%>\\<%end projectnumber%>
-          <%if customer_make%>
-            <%foreach customer_make%>
-              \ifthenelse{\equal{<%customer_make%>}{<%name%>}}{&& \kundenartnr: <%customer_model%>\\}{}
-            <%end foreach%>
-          <%end if%>
-          <%foreach si_number%><%if si_chargenumber%> && \scriptsize \charge: <%si_chargenumber%> <%if si_bestbefore%> \mhd: <%si_bestbefore%><%end if%> <%si_qty%>~<%si_unit%><%end si_chargenumber%>\\<%end si_number%>
+          <%foreach si_number%><%if si_number%> && \scriptsize \charge: <%si_chargenumber%> <%if si_bestbefore%> \mhd: <%si_bestbefore%><%end if%> <%si_qty%>~<%si_unit%><%end si_chargenumber%>\\<%end si_number%>
 
           \\[-0.8em]
 <%end number%>
@@ -147,8 +118,5 @@
         \vspace{5mm}
 <%end if%>
 
-<%if delivery_term%>
-  \lieferung ~<%delivery_term.description_long%>\\
-<%end delivery_term%>
-
 \end{document}
+
