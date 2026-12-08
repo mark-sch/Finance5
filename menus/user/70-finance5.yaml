@@ -1,0 +1,187 @@
+# Finance5-Menüüberlagerung.
+#
+# Passend zur Navigation des Legacy-Zweigs (Stand 2013, menus/erp.ini in
+# f5/legacy-2018.4.80). Knoten, die es bei Upstream schon gibt, werden nur
+# umbenannt, umgehängt oder mit einer Zugriffsbedingung versehen; nichts wird
+# doppelt angelegt, wo ein bestehender Knoten dieselbe Adresse schon bietet.
+#
+# SL::Menu liest menus/user/*.yaml in Dateinamenreihenfolge und lässt spätere
+# Dateien frühere IDs überschreiben (SL/Menu.pm:64, _merge): Einzelschlüssel
+# werden ersetzt, params zusammengeführt. Dieser Name läuft nach 00-erp.yaml
+# und vor 90-*, aber nach 10-*/20-*; keine der späteren Dateien (90-*) berührt
+# eine der hier überschriebenen IDs, die Überlagerung gewinnt also.
+#
+# Absichtlich enthält kein Knot ein Feld "visible": SL::Menu rechnet
+# Sichtbarkeit aus "access" selbst (SL/Menu.pm:266); ein vorgegebenes visible
+# würde überschrieben und wäre wirkungslos.
+
+# --- 1) Die elf Top-Level des Finance5-Legacy in deren Reihenfolge.
+#
+#     Upstream 4.1.1 liefert dieselben elf schon in derselben Reihenfolge
+#     (00-erp.yaml, order-Werte: master_data 100, ar 200, ap 300, warehouse 400,
+#     general_ledger 500, cash 600, reports 700, batch_printing 800,
+#     productivity 900, system 1000, program 1100) und ergänzt webshop (order
+#     250) und develop (order 1200). Die Zahlen stehen hier, damit die 2013er
+#     Reihenfolge eine Aussage dieses Zweigs ist und nicht ein Zufall von
+#     Upstream. Die names:-Zeilen wiederholen nur die bestehenden
+#     Upstream-Beschriftungen, damit ein überlagerter Knot nicht ohne Namen
+#     dasteht, falls Upstream diese ID jemals entfernt. An den Übersetzungen
+#     ist nichts zu ändern: locale/de/all liefert bereits die 2013er Bezeich-
+#     nungen Stammdaten, Verkauf, Einkauf, Lager, Finanzbuchhaltung,
+#     Zahlungsverkehr, Berichte, Druck, Produktivität, System, Programm.
+- id: master_data
+  name: Master Data
+  order: 100
+- id: ar
+  name: AR
+  order: 200
+- id: ap
+  name: AP
+  order: 300
+- id: warehouse
+  name: Warehouse
+  order: 400
+- id: general_ledger
+  name: General Ledger
+  order: 500
+- id: cash
+  name: Cash
+  order: 600
+- id: reports
+  name: Reports
+  order: 700
+- id: batch_printing
+  name: Batch Printing
+  order: 800
+- id: productivity
+  name: Productivity
+  order: 900
+- id: system
+  name: System
+  order: 1000
+- id: program
+  name: Program
+  order: 1100
+
+# --- 2) Shop-Menü aus dem sichtbaren Rahmen nehmen.
+#
+#     develop ist bereits über access: developer geschützt (Knoten
+#     "develop" in menus/user/00-erp.yaml) und braucht hier keinen Eintrag.
+#     webshop war ohne Zugriffsbedingung, also für jeden angemeldeten Benutzer
+#     sichtbar, obwohl alle Kinder schon shop_order verlangen. Dieselbe
+#     Bedingung auf den Top-Level: ohne Shop-Recht verschwindet der Zweig.
+- id: webshop
+  name: Webshop
+  order: 250
+  access: shop_order
+
+# --- 3) Ziele der Schnellzugriffsleiste.
+#
+#     SL::Layout::Finance5->quickbar_nodes nennt neun Menü-IDs. Sieben davon
+#     bietet 4.1.1 unter anderem Namen tiefer im Baum an; die Adressen sind
+#     hier wörtlich von diesen Upstream-Knoten übernommen, die Bezeichnungen
+#     folgen den Legacy-Blöcken aus menus/erp.ini. Sechs davon hängen am
+#     Top-Level ihrer Abteilung, direkt vor deren Berichte-Untermenü; nur der
+#     Bilanz-Knoten weicht ab (Begründung dort). So bleibt jede Adresse zwar
+#     mehrfach im Baum, aber kein zweiter gleichlautender Eintrag erscheint im
+#     selben Untermenü.
+
+# Herkunft: [Master Data--Reports--Parts]  module=ic.pl  action=search
+#           searchitems=part               ACCESS=part_service_assembly_details
+# Adresse belegt durch den Upstream-Knoten master_data_reports_articles,
+# dort mit searchitems: article; SL/IC.pm:329 kennt 'part' als gültige Auswahl.
+- parent: master_data
+  id: part_list
+  name: Parts
+  order: 950
+  access: part_service_assembly_details
+  module: ic.pl
+  params:
+    action: search
+    searchitems: part
+
+# Herkunft: [AR--Reports--Sales Orders]  module=oe.pl  action=search
+#           type=sales_order             ACCESS=sales_order_edit
+# Adresse belegt durch den Upstream-Knoten ar_reports_sales_orders.
+- parent: ar
+  id: sales_order_list
+  name: Sales Orders
+  order: 860
+  access: sales_order_edit | sales_order_view
+  module: oe.pl
+  params:
+    action: search
+    type: sales_order
+
+# Herkunft: [AR--Reports--Invoices, Credit Notes & AR Transactions]
+#           module=ar.pl  action=search  nextsub=ar_transactions
+#           ACCESS=invoice_edit
+# Adresse und Zugriffsbedingung übernimmt der Knot wörtlich vom
+# Upstream-Knoten ar_reports_invoices_credit_notes_ar_transactions, dessen
+# vieter Term (state/has_employee_project_invoices) projektbeauftragte
+# Benutzer zusätzlich durchlässt.
+- parent: ar
+  id: invoice_list
+  name: Invoices, Credit Notes & AR Transactions
+  order: 870
+  access: invoice_edit | sales_invoice_view | sales_all_edit | state/has_employee_project_invoices
+  module: ar.pl
+  params:
+    action: search
+    nextsub: ar_transactions
+
+# Herkunft: [Warehouse--Reports--Warehouse content]  module=wh.pl
+#           action=report  ACCESS=warehouse_contents | warehouse_management
+# Adresse belegt durch den Upstream-Knoten warehouse_reports_warehouse_content.
+# Das Legacy-Schnellzugriff-Ziel (wh.pl?action=generate_report in
+# SL/Layout/Finance5.pm des Zweigs f5/legacy-2018.4.80) ist dasselbe
+# Reportformular, nur direkt aufgerufen.
+- parent: warehouse
+  id: warehouse_report
+  name: Warehouse content
+  order: 490
+  access: warehouse_contents | warehouse_management
+  module: wh.pl
+  params:
+    action: report
+
+# Herkunft: [General Ledger--Reports--Journal]  module=gl.pl  action=search
+#           ACCESS=general_ledger
+# Adresse belegt durch den Upstream-Knoten general_ledger_reports_journal.
+- parent: general_ledger
+  id: gl_list
+  name: Journal
+  order: 490
+  access: general_ledger | gl_transactions
+  module: gl.pl
+  params:
+    action: search
+
+# Herkunft: [Reports--Balance Sheet]  module=rp.pl  action=report
+#           report=balance_sheet     ACCESS=report
+# Adresse belegt durch den Upstream-Knoten reports_balance_sheet.
+# Anderer Platz als 2013: der Upstream-Knoten hängt an reports, verlangt aber
+# zusätzlich client/feature_balance und fehlt Mandanten ohne diese Einstellung
+# völlig. Der Knot der Leiste darf nicht von einem Zufall der
+# Mandanteneinstellung abhängen, also liegt er bei "Finanzbuchhaltung" neben
+# dem Jahresabschluss und bleibt allein an das Berichterecht geknüpft.
+- parent: general_ledger
+  id: balance_sheet_report
+  name: Balance Sheet
+  order: 495
+  access: report
+  module: rp.pl
+  params:
+    action: report
+    report: balance_sheet
+
+# Herkunft: [Productivity--Reports--Follow-Ups]  module=fu.pl  action=search
+# Adresse belegt durch den Upstream-Knoten productivity_reports_follow_ups.
+- parent: productivity
+  id: follow_up_list
+  name: Follow-Ups
+  order: 390
+  access: productivity
+  module: fu.pl
+  params:
+    action: search
