@@ -17,7 +17,7 @@ Apache/FCGI-Auslieferungspfad.
 | Remote | Ziel | usage |
 |---|---|---|
 | `upstream` | `kivitendo/kivitendo-erp` | nur lesen |
-| `origin` | `mark-sch/Finance5` | Produktzweig, noch nicht gepusht |
+| `origin` | `mark-sch/Finance5` | Produktzweig; `master` dort ist seit 2026-12-08 diese Linie |
 
 | Zweig | Inhalt |
 |---|---|
