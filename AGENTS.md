@@ -190,7 +190,7 @@ und scheitert ohne root; `cpanm -l` ist die wurzellose Entsprechung davon.
 Strukturtests und `URI::Find` `t/007broken_links.t`. Fehlt eines, bricht die betroffene
 Suite mit `Can't locate …` oder erklärt sich `skip_all`.
 
-`PERL5LIB` muss bei **jedem** Lauf gesetzt sein, auch bei einzelnen Dateien. Alle Befehle
+`PERL5LIB` muss bei **jedem** Lauf gesetzt sein, auch bei einzelnen Dateien. Alle Testläufe
 in diesem Abschnitt stehen deshalb mit vorgesetztem `PERL5LIB=`, damit sie sich in einer
 frischen Shell wörtlich kopieren und ausführen lassen. Ein einmaliger `export` in einem
 Block wirkt nicht in die Blöcke danach hinein — wer nur eine Zeile `perl t/test.pl …`

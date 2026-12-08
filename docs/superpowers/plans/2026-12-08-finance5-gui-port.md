@@ -11,7 +11,7 @@
 ## Global Constraints
 
 - **Perl-Umgebung auf node01:** die Entwickler-Abhängigkeiten (`Sys::CPU`,
-  `Test::Exception`, `Thread::Simple`, …) liegen benutzerlokal in `~/perl5`, nicht
+  `Test::Exception`, `Thread::Pool::Simple`, …) liegen benutzerlokal in `~/perl5`, nicht
   systemweit, und kein Shell-Profile setzt `PERL5LIB`. Jeder Testlauf braucht deshalb
   den Präfix `PERL5LIB="$HOME/perl5/lib/perl5"` — ohne ihn scheitern Suiten mit
   `Can't locate ... in @INC`, was wie ein Fachfehler aussieht, aber keiner ist.
@@ -1141,11 +1141,15 @@ Zeile 9 und 10 sind die Regressionssicherung für die Arbeiten, die vor diesem P
 - [ ] **Step 3: Alle Testsuiten laufen lassen**
 
 ```bash
-export PERL5LIB="$HOME/perl5/lib/perl5"
-perl t/test.pl t/css/*.t t/layout/*.t t/menu/*.t t/controllers/finance5_year_preselect.t
-perl t/test.pl t/db_helper/price_tax_calculator.t t/db_helper/zugferd_data.t
-perl t/test.pl t/001compile.t t/004template.t
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/css/*.t t/layout/*.t t/menu/*.t t/controllers/finance5_year_preselect.t
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/db_helper/price_tax_calculator.t t/db_helper/zugferd_data.t
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/000setup_database.t
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/001compile.t t/004template.t
 ```
+Jede Zeile trägt den Präfix einzeln — ein `export` in einer Zeile wirkt in der nächsten
+nicht, wenn die Blöcke als getrennte Aufrufe laufen. Vor `t/001compile.t` steht der
+Setup-Lauf, weil einzeln aufgerufene Suiten das Setup sonst weglassen und
+zustandsbehaftete Suiten dann umfallen.
 Erwartet: `Result: PASS` in jeder Zeile. Verzeichnisse als Argument funktionieren **nicht** —
 `perl t/test.pl t/css` bricht mit Exit 21, weil TAP::Harness das Verzeichnis als Datei
 auszuführen versucht. Immer Glob-Form benutzen.
@@ -1158,7 +1162,7 @@ einem Task angelastet wird.
 - [ ] **Step 4: Daten- und Konfliktprüfung vor dem Push**
 
 ```bash
-git grep -I -e "Think5" -e "DE[0-9]{9,}" HEAD -- templates users
+git grep -I -E -e "Think5" -e "DE[0-9]{9,}" HEAD -- templates users
 git diff --name-only upstream/master HEAD | grep -v "^templates/print\|^f5-images\|^public/css/design40\|^menus/user/70\|^t/\|^doc/\|^docs/\|^AGENTS.md\|^README.md\|^LICENSE\|^SL/Layout/Finance5\|^SL/Dispatcher.pm\|^SL/Layout/Dispatcher.pm\|^SL/DB/Helper/PriceTaxCalculator.pm\|^SL/Helper/UNECERecommendation20.pm\|^SL/Controller/"
 ```
 Erwartet: der erste Befehl liefert die in `AGENTS.md` hinterlegte Grundlinie von 13 Treffern — nicht null, und nicht mehr. Ein neuer Treffer außerhalb dieser Liste ist ein Alarm und vor jedem Push aufzuklären. Der zweite Befehl muss leer sein: jede berührte Upstream-Datei steht in der Erlaubnisliste, und was nicht drin ist, braucht einen eigenen begründeten Commit.
