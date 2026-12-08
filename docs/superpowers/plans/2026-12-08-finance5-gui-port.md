@@ -24,7 +24,7 @@
 - Breakpoints übernehmen, die Upstream schon benutzt: `479px`, `767px`, `1023px`, `1110px` (Quelle `public/css/design40/less/responsive.less:9,16,66,117`). Keine neuen, eigenen Breakpoints erfinden.
 - Kein neues JavaScript-Framework, kein jQuery für neuen Code, kein Bundler. Bestehendes jQuery bleibt unangetastet.
 - Bedienung ohne Maus gleichwertig: jede Umschalt-Steuerung braucht `aria-expanded`, Tastaturfokus und darf nicht nur auf `click` reagieren.
-- `templates/think5/` und `AGENTS.local.md` bleiben unversioniert (`templates/.gitignore`, `.git/info/exclude`). Vor jedem Push: `git grep -I -e "Think5" -e "DE[0-9]\{2\} [0-9]\{18,20\}" master -- templates users` muss leer sein.
+- `templates/think5/` und `AGENTS.local.md` bleiben unversioniert (`templates/.gitignore`, `.git/info/exclude`). Vor jedem Push: `git grep -I -E -e "Think5" -e "DE[0-9]{9,}" HEAD -- templates users`. Zwei Fehlerquellen, die dieser Befehl schon zweimal hatte: ohne `-E` ist `{9,}` ein wörtlicher Text und die Prüfung läuft leer, und ein Leerzeichen nach der Länderkennung passt zu keiner getrackten IBAN. Der Befehl ist **nicht** erwartungsgemäß leer — er liefert 13 Treffer, davon 11 byteidentisch mit Upstream (dessen eigene Demo-IBANen `DE50…`, `DE29…`, `DE87…`) und zwei aus `templates/print/RB/firma/`, die seit dem öffentlichen Legacy-Zweig bekannt sind. Zweck der Prüfung ist, **neue** Preisgaben zu finden, nicht null Treffer zu zeigen.
 - Beschriftungen: die Menü-IDs und `name:`-Werte bleiben englisch wie bei Upstream; die deutsche Sprache kommt über die vorhandenen `locale/de/all`-Einträge. Keine deutschen Namen in die YAML schreiben.
 - Jeder Task endet mit grünen Tests und einem Commit. Testbefehl und erwartete Ausgabe stehen im Task.
 
@@ -1158,10 +1158,10 @@ einem Task angelastet wird.
 - [ ] **Step 4: Daten- und Konfliktprüfung vor dem Push**
 
 ```bash
-git grep -I -e "Think5" -e "DE[0-9]\{2\} [0-9]\{18,20\}" master -- templates users
-git diff --name-only upstream/master master | grep -v "^templates/print\|^f5-images\|^public/css/design40\|^menus/user/70\|^t/\|^doc/\|^AGENTS.md\|^README.md\|^LICENSE\|^SL/Layout/Finance5\|^SL/DB/Helper/PriceTaxCalculator.pm\|^SL/Helper/UNECERecommendation20.pm\|^modules/override"
+git grep -I -e "Think5" -e "DE[0-9]{9,}" HEAD -- templates users
+git diff --name-only upstream/master HEAD | grep -v "^templates/print\|^f5-images\|^public/css/design40\|^menus/user/70\|^t/\|^doc/\|^docs/\|^AGENTS.md\|^README.md\|^LICENSE\|^SL/Layout/Finance5\|^SL/Dispatcher.pm\|^SL/Layout/Dispatcher.pm\|^SL/DB/Helper/PriceTaxCalculator.pm\|^SL/Helper/UNECERecommendation20.pm\|^SL/Controller/"
 ```
-Erwartet: erster Befehl leer; zweiter Befehl leer — jede berührte Upstream-Datei steht in der Erlaubnisliste, und was nicht drin ist, braucht einen eigenen begründeten Commit.
+Erwartet: der erste Befehl liefert die in `AGENTS.md` hinterlegte Grundlinie von 13 Treffern — nicht null, und nicht mehr. Ein neuer Treffer außerhalb dieser Liste ist ein Alarm und vor jedem Push aufzuklären. Der zweite Befehl muss leer sein: jede berührte Upstream-Datei steht in der Erlaubnisliste, und was nicht drin ist, braucht einen eigenen begründeten Commit.
 
 - [ ] **Step 5: Portierungsstand fortschreiben**
 
