@@ -1122,7 +1122,10 @@ Umfang wie entschieden: Rahmen, Menü und Masken. Tabellen bleiben inhaltlich br
 
 **Interfaces:**
 - Consumes: `.finance5-skin` (Task 1), `.finance5-quickbar` und `data-f5-quickbar-collapsed` (Task 4), `@f5-nav-width`, `@f5-content-max-width` (Task 1).
-- Produces: die Klassen `.finance5-nav-toggle` (Menüknopf) und `.finance5-table-scroll` (Tabellenwrapper), die Task 7 für die Abnahme prüft.
+- Produces: die Klasse `.finance5-nav-toggle` (Menüknopf) und den Tabellen-Scroll über
+  `:extend(.horizontal-scroll-wrapper)` auf Upstreams vorhandenen Wrapper. Eine eigene
+  Klasse `.finance5-table-scroll` gibt es bewusst nicht mehr: keine Vorlage rendert sie,
+  und Upstreams Wrapper ist der Mechanismus, der wirklich greift. Task 7 prüft beides.
 
 - [ ] **Step 1: Fehlenden Test anlegen**
 
@@ -1157,7 +1160,8 @@ ok($seen{479},  'Breakpoint 479px vorhanden');
 ok($seen{767},  'Breakpoint 767px vorhanden');
 ok($seen{1023}, 'Breakpoint 1023px vorhanden');
 like($less, qr/finance5-nav-toggle/,      'Menüknopf ist definiert');
-like($less, qr/finance5-table-scroll/,    'Tabellen-Scrollcontainer ist definiert');
+like($less, qr/:extend\(\.horizontal-scroll-wrapper\)/,
+     'Tabellen erben Upstreams Scroll-Wrapper');
 
 # Gebautes CSS: index() statt like(), und ein Muster, das im Minifier wirklich
 # so vorkommt. like() auf der 153 KB langen Einzelzeile würde im Fehlschlag
@@ -1231,8 +1235,11 @@ Erwartet: FAIL, Datei existiert nicht.
   }
 }
 
-// Tabellen bleiben breit, der Container scrollt.
-.finance5-skin .finance5-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+// Tabellen bleiben breit und scrollen über Upstreams vorhandenen Wrapper.
+// :extend statt eigener Klasse: keine Vorlage rendert einen eigenen Wrapper,
+// und die Nadel im Test pinnt beide Namen, damit ein Umbenennen bei Upstream
+// rot fällt statt still das Scrollen zu verlieren.
+.finance5-skin .wrapper { &:extend(.horizontal-scroll-wrapper); }
 
 // Ohne Scripting bleibt der Umschaltknopf der Schnellzugriffsleiste sichtbar,
 // weil buttons.less:39-43 dem button display:inline-block gibt und damit die
@@ -1500,4 +1507,4 @@ git commit -m "Abnahmelist für die Finance5-Oberfläche und Portierungsstand"
 
 Drei ursprünglich offene Punkte sind inzwischen nachgeprüft und als Tatsache in den Plan eingearbeitet: `SL::Menu` rechnet `->{visible}` selbst (Zeile 266), ein `visible:` in der YAML wirkt nicht — Task 3 nutzt deshalb `access:`. `href_for_node` und `name_for_node` sind Objektmethoden (Zeile 221, 238) — Task 4 übergibt die Menüinstanz. `render_template` gibt es in `SL::Layout::Base` nicht; der Weg läuft über `presenter` (Zeile 220) wie in `SL/Layout/CssMenu.pm:11`, und die Leiste wird als Unter-Layout in `init_sub_layouts` eingefügt, weil `SL::Layout::Base.pm:93` die Beiträge der Unter-Layouts verkettet.
 
-**Namenskonsistenz:** `@f5-*` (Task 1) wird in Task 2 Schritt 5, Task 5 Schritt 3 benutzt; `.finance5-skin` (Task 1) in Task 2, 4, 5; `quickbar_nodes` (Task 2) in Task 3 Schritt 3 und Task 4 Schritt 5; `.finance5-nav-toggle` und `.finance5-table-scroll` (Task 5) in Task 7 nicht gebraucht, aber dort als vorhanden dokumentiert. Die neun IDs in `SL/Layout/Finance5.pm` (Task 2) sind identisch mit denen in Task 3 Schritt 3 und Task 4 Schritt 1.
+**Namenskonsistenz:** `@f5-*` (Task 1) wird in Task 2 Schritt 5, Task 5 Schritt 3 benutzt; `.finance5-skin` (Task 1) in Task 2, 4, 5; `quickbar_nodes` (Task 2) in Task 3 Schritt 3 und Task 4 Schritt 5; `.finance5-nav-toggle` (Task 5) und der `:extend(.horizontal-scroll-wrapper)`-Mechanismus in Task 7 als Abnahmepunkte. Die neun IDs in `SL/Layout/Finance5.pm` (Task 2, Stand nach der Task-4-Fixrunde) sind identisch mit denen in Task 3 und Task 4.

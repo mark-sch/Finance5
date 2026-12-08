@@ -163,7 +163,14 @@ Die Testsuite läuft vollständig. Gemessen am 2026-12-08 auf diesem Rechner:
 `Files=122, Tests=44709`, rund 6,5 Minuten (`t/000setup_database.t` läuft vorher und zählt
 in `Files` nicht mit). Die Zahlen wachsen mit jeder neuen Testdatei; `Files=118,
 Tests=44659` war der Stand vor den drei Tests aus dem GUI-Plan. Es gibt **keine
-vorbestehenden Fehlschläge**, gegen die ein Task verstoßen könnte.
+vorbestehenden Fehlschläge**, gegen die ein Task verstoßen könnte — mit einer
+Ausnahme, die am 2026-12-09 auftrat und nicht aus diesem Zweig stammt:
+`t/wh/inventory.t` Prüfungen 35 und 53 („Comments for assembly with service
+productions are ok") fallen mit `got: undef` gegen einen erwarteten Kommentar.
+Reproduziert mit den Zweigdateien auf den Stand davor zurückgesetzt; die Fälle
+hängen an datierten Lagerbewegungen und an der Sortierreihenfolge des
+Lagerjournals. Bis zur Klärung als bekannt-instabil führen und nicht den Tasks
+anlasten; Kandidat für ein Upstream-Issue.
 
 Zu übersprungenen Tests: Der `Result: PASS`-Sammler allein beweist dafür nichts, denn eine
 mit `plan skip_all` erklärte Suite meldet ebenfalls `PASS`. Beobachtet ist hier der
