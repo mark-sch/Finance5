@@ -96,7 +96,7 @@ git commit -m "AGENTS.md: Testbasis für node01 dokumentiert"
 
 ## Task 1: Theme-Paket in die LESS-Hooks legen
 
-Der Finance5-Look wird ausschließlich über die beiden Upstream-Hooks eingebunden. `custom.less` und `custom_less_variables.less` sagen das ausdrücklich vor (`public/css/design40/less/custom_less_variables.less`: „Do not change variables and less stuff in the original source files, then you will be happy with your git work"), und `style.less` importiert beide vor `responsive.less` (Zeilen 30–38 und 148).
+Der Finance5-Look wird ausschließlich über die beiden Upstream-Hooks eingebunden. `custom.less` und `custom_less_variables.less` sagen das ausdrücklich vor (`public/css/design40/less/custom_less_variables.less`: „Do not change variables and less stuff in the original source files, then you will be happy with your git work"). Nachgeprüfte Importreihenfolge in `style.less`: `custom_less_variables.less` kommt früh (Zeile 38), `responsive.less` in der Mitte (Zeile 148), `custom.less` zuletzt (Zeile 158) — die Variablen sind also vor allen Regeln bekannt, und eigene Regeln setzen sich gegen `responsive.less` durch.
 
 **Files:**
 - Create: `public/css/design40/less/finance5/theme.less`
@@ -119,25 +119,49 @@ Der Finance5-Look wird ausschließlich über die beiden Upstream-Hooks eingebund
 #!/usr/bin/perl
 use strict;
 use utf8;
-use Test::More tests => 5;
+use FindBin;
+use File::Spec;
+use Test::More tests => 11;
 
-my $less = 'public/css/design40/less';
+my $root = File::Spec->catdir($FindBin::Bin, File::Spec->updir);
+my $less = File::Spec->catdir($root, 'public', 'css', 'design40', 'less');
 
-sub slurp { my ($p) = @_; open my $fh, '<:encoding(utf8)', $p or die "$p: $!"; local $/; <$fh> }
+sub slurp {
+  my ($p) = @_;
+  return undef unless -f $p;
+  open my $fh, '<:encoding(utf8)', $p or die "$p: $!";
+  local $/;
+  return <$fh>;
+}
 
-my $custom = slurp("$less/custom.less");
-my $vars   = slurp("$less/custom_less_variables.less");
+my $custom = slurp(File::Spec->catfile($less, 'custom.less'));
+my $vars   = slurp(File::Spec->catfile($less, 'custom_less_variables.less'));
 
-like($custom, qr{\@import\s+'finance5/theme\.less'},  'custom.less bindet das Finance5-Paket ein');
-like($vars,   qr{\@f5-primary\s*:},                   'Finance5-Variablen sind definiert');
+like($custom, qr{\@import\s+'finance5/theme\.less'},
+     'custom.less bindet das Finance5-Paket ein');
 
-ok(-f "$less/finance5/theme.less", 'Theme-Datei existiert');
+# Alle fünf Contract-Variablen, nicht nur eine: spätere Tasks referenzieren
+# @f5-nav-width und @f5-content-max-width, und eine fehlende Variable fällt
+# sonst erst beim Bauen auf.
+for my $var (qw(f5-primary f5-primary-dark f5-page-bg f5-nav-width
+                f5-content-max-width)) {
+  like($vars, qr{\@$var\s*:}, "Variable \@$var ist definiert");
+}
 
-my $built = slurp('public/css/design40/style.css');
-like($built, qr/finance5-skin/, 'generiertes CSS enthält den Skin-Marker');
+my $built = slurp(File::Spec->catfile($root, 'public', 'css', 'design40', 'style.css'));
 
-my $readme = slurp("$less/finance5/README.md");
-like($readme, qr/lessc/, 'Buildweg ist dokumentiert');
+# Aufgelöste Werte statt Markerwort: sonst bleibt der Test grün, wenn ein
+# späterer Task LESS anhängt und den CSS-Bau vergisst.
+like($built, qr{\.finance5-skin\{background-color:\#eef1f6\}},
+     'gebautes CSS enthält den aufgelösten Seitenhintergrund');
+like($built, qr{\.finance5-skin a\{color:\#1b3f77\}},
+     'gebautes CSS enthält die aufgelöste Linkfarbe');
+
+my $readme = slurp(File::Spec->catfile($less, 'finance5', 'README.md'));
+ok(defined $readme, 'README mit Buildweg existiert');
+like($readme, qr{lessc}, 'Buildweg ist dokumentiert');
+like($readme, qr{Prüfung|assert},
+     'README verlangt den built-CSS-Nachweis in jedem Folgetask');
 ```
 
 - [ ] **Step 2: Test laufen lassen und Scheitern sehen**
@@ -393,13 +417,27 @@ perl -I. -Imodules/override t/layout/finance5_dispatcher.t
 ```
 Erwartet: `1..4`, vier `ok`.
 
-- [ ] **Step 7: Compile- und Strukturtest der Testsuite**
+- [ ] **Step 7: Compile-, Struktur- und Sichtbarkeitstest**
 
 ```bash
-perl -I. -c SL/Layout/Finance5.pm
-perl t/test.pl t/001compile.t
+PERL5LIB="$HOME/perl5/lib/perl5" perl -I. -c SL/Layout/Finance5.pm
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/001compile.t
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/css/*.t t/layout/*.t
 ```
-Erwartet: `syntax OK`, Compile-Suite ohne neuen Fehlschlag gegenüber der in Task 0 festgehaltenen Liste.
+Erwartet: `syntax OK`, Compile-Suite grün, beide Suiten ohne neuen Fehlschlag.
+
+Zwei Punkte, die erst durch diesen Task sichtbar werden und deshalb hier geprüft
+gehören — nicht in Task 1, wo noch kein Element die Hautklasse trägt:
+
+1. `theme.less` setzt `.finance5-skin a { color: @f5-primary }`, ein breiter
+   Nachfahren-Selektor. Mit gesetztem `menustyle = finance5` prüfen: Linksfarben in
+   Menü, Listen und Masken bleiben lesbar, Besuche- und Fehlerfarben werden nicht
+   überdeckt. Wenn etwas klemmt, die Regel in `theme.less` eingrenzen statt die
+   Upstream-Regeln zu überschreiben.
+2. Wo immer in diesem Task LESS angefasst wird, muss `style.css` neu gebaut werden
+   (`finance5/README.md`), und der gebaute Stand ist zu committen. Ein Test, der nur
+   das Markerwort sucht, fällt bei einem vergessenen Bau nicht auf — deshalb enthält
+   `t/css/finance5_theme.t` aufgelöste Werte.
 
 - [ ] **Step 8: Commit**
 
