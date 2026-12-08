@@ -123,7 +123,7 @@ use FindBin;
 use File::Spec;
 use Test::More tests => 11;
 
-my $root = File::Spec->catdir($FindBin::Bin, File::Spec->updir);
+my $root = File::Spec->catdir($FindBin::Bin, File::Spec->updir, File::Spec->updir);
 my $less = File::Spec->catdir($root, 'public', 'css', 'design40', 'less');
 
 sub slurp {
@@ -152,10 +152,13 @@ my $built = slurp(File::Spec->catfile($root, 'public', 'css', 'design40', 'style
 
 # Aufgelöste Werte statt Markerwort: sonst bleibt der Test grün, wenn ein
 # späterer Task LESS anhängt und den CSS-Bau vergisst.
-like($built, qr{\.finance5-skin\{background-color:\#eef1f6\}},
-     'gebautes CSS enthält den aufgelösten Seitenhintergrund');
-like($built, qr{\.finance5-skin a\{color:\#1b3f77\}},
-     'gebautes CSS enthält die aufgelöste Linkfarbe');
+# index() und nicht like(): die gebaute Datei ist ein einziger 153-KB-Block,
+# ein like() würde im Fehlschlag die ganze Datei ausgeben und dabei
+# "Wide character in print" erzeugen.
+for my $rule ('.finance5-skin{background-color:#eef1f6}',
+              '.finance5-skin a{color:#1b3f77}') {
+  ok(index($built, $rule) >= 0, "gebautes CSS enthält: $rule");
+}
 
 my $readme = slurp(File::Spec->catfile($less, 'finance5', 'README.md'));
 ok(defined $readme, 'README mit Buildweg existiert');
