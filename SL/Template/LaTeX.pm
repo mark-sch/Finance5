@@ -77,9 +77,21 @@ sub _lb_to_space {
   return $vspace x (length($to_replace) / length($html_replace{'<br>'}));
 }
 
+# Markup can reach the templates in two forms: as actual tags ("<b>") or
+# HTML-escaped ("&lt;b&gt;"), the latter being what editors store when markup
+# was typed as plain text. Both have to produce the same output, as escaping
+# the decoded tags would print them literally.
+my %markup_tag_names;
+foreach my $tag (keys %html_replace) {
+  $markup_tag_names{$1} = 1 if $tag =~ m{^</?([a-z]+)};
+}
+
+my $escaped_markup_re = qr{ &lt; (/?) \s* (@{[ join '|', sort keys %markup_tag_names ]}) \s* (/?) &gt; }ix;
+
 sub _format_html {
   my ($self, $content, %params) = @_;
 
+  $content =~ s{$escaped_markup_re}{'<' . $1 . $2 . ($3 ? '/' : '') . '>'}ge;
   $content =~ s{ \r+ }{}gx;
   $content =~ s{ \n+ }{ }gx;
   $content =~ s{ (?:\&nbsp;|\s)+ }{ }gx;
@@ -127,13 +139,15 @@ sub new {
 sub format_string {
   my ($self, $content, $variable) = @_;
 
-  my $formatter =
-       $formatters{ $self->{variable_content_types}->{$variable} }
-    // $formatters{ $self->{default_content_type} }
-    // $formatters{ text };
+  my $content_type = $self->{default_content_type};
+  if (defined $variable && exists $self->{variable_content_types}->{$variable}) {
+    $content_type = $self->{variable_content_types}->{$variable};
+  }
+
+  my $formatter = $formatters{$content_type} || $formatters{text};
 
   $content  =~ s{[^\p{Print}\n]|\p{Cf}}{}g;
-  $variable =~ s{[^\p{Print}\n]|\p{Cf}}{}g;
+  $variable =~ s{[^\p{Print}\n]|\p{Cf}}{}g if defined $variable;
 
   return $formatter->($self, $content, variable => $variable);
 }
