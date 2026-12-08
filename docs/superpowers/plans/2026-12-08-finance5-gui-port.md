@@ -185,26 +185,27 @@ Das Theme ergänzt design40 über die Upstream-Hooks `custom.less` und
 `custom_less_variables.less`. Eigene Regeln nur hier, nie in `menu.less`,
 `tables.less` oder `scaffolding.less`.
 
-Bauen (aus `public/css/design40/less/`, wie Upstream es in `READ_ME.md` beschreibt):
+Bauen (aus `public/css/design40/less/`, ein Entry-Point wie in `READ_ME.md` beschrieben):
 
-    npx --yes lessc --clean-css style.less ../style.css
-    npx --yes lessc --clean-css main.less  ../main.css
+    npx --yes -p less -p less-plugin-clean-css lessc --clean-css=--advanced style.less ../style.css
 
-Beide generierten CSS-Dateien werden committet, weil Upstream sie ebenfalls
-gegeneriert ausliefert. `lessc` und `less-plugin-clean-css` kommen über npx,
-ein globales Installieren ist nicht nötig.
+`main.css` im gleichen Ordner ist ein Symlink auf `style.css`, `main.less` ist ein
+Teilchenwerk ohne eigene Variablen und wird nicht direkt gebaut. Die generierte
+`style.css` wird committet, weil Upstream sie ebenfalls generiert ausliefert.
+Der Build ist auf node01 byte-reproduzierbar geprüft (153385 Bytes, identisch zum
+Stand vor der Änderung). Ein globales Installieren von `lessc` ist nicht nötig;
+das Paket heißt `less`, das Programm darin `lessc`.
 ```
 
 - [ ] **Step 5: CSS neu bauen**
 
 ```bash
 cd public/css/design40/less
-npx --yes lessc --clean-css --clean-css=--advanced style.less ../style.css
-npx --yes lessc --clean-css --clean-css=--advanced main.less  ../main.css
+npx --yes -p less -p less-plugin-clean-css lessc --clean-css=--advanced style.less ../style.css
 cd ../../..
 git diff --stat public/css/design40/
 ```
-Erwartet: beide Dateien geändert, keine `lessc`-Fehlermeldung. Ist `main.less` in dieser Upstream-Fassung nicht vorhanden, nur `style.less` bauen und die Anweisung im README entsprechend kürzen — nicht raten, `ls public/css/design40/less/*.less` entscheidet.
+Erwartet: genau eine geänderte Datei — `style.css`. `main.css` ist ein Symlink und ändert sich nicht mit. Scheint trotzdem `main.less` als Baustelle auf, ist die Annahme falsch: es ist ein Teilchenwerk ohne eigene Variablen und läuft bei direktem Bauen mit `NameError: variable @font-size-base is undefined` auf.
 
 - [ ] **Step 6: Test besteht**
 
@@ -977,7 +978,7 @@ Ist dort schon etwas, die eigene Regel darauf aufbauen statt doppelt zu setzen.
 - [ ] **Step 5: CSS bauen, Test besteht**
 
 ```bash
-cd public/css/design40/less && npx --yes lessc --clean-css --clean-css=--advanced style.less ../style.css && cd ../../..
+cd public/css/design40/less && npx --yes -p less -p less-plugin-clean-css lessc --clean-css=--advanced style.less ../style.css && cd ../../..
 perl -I. t/css/finance5_responsive.t
 ```
 Erwartet: `1..6`, sechs `ok`.
