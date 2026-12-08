@@ -132,10 +132,100 @@ git rev-list --objects --all | grep -c templates/think5      # muss 0 sein
 
 ## Verifikation
 
-Testdatenbank ist nicht eingerichtet (`config/kivitendo.conf`, Abschnitt
-`[testing/database]`, `db` ist leer), und `perl t/test.pl t/001compile.t` abbricht an
-fehlendem `Sys::CPU` (dokumentierte Entwickler-Abhängigkeit, `doc/UPGRADE`). Beides zuerst
-erledigen, sonst ist keine Aussage über die Testsuite möglich.
+Die Testsuite läuft vollständig. Gemessen am 2026-12-08 auf diesem Rechner:
+`perl t/test.pl` → `Result: PASS`, `Files=118, Tests=44659`, rund 6,5 Minuten
+(`t/000setup_database.t` läuft vorher und zählt in `Files` nicht mit). Es gibt **keine
+vorbestehenden Fehlschläge**, gegen die ein Task verstoßen könnte, und nichts wird
+übersprungen.
+
+Drei Voraussetzungen, alles dokumentierte Entwickler-Abhängigkeiten
+(`SL/InstallationCheck.pm:97-108`, `doc/UPGRADE:384-385`, `doc/UPGRADE:604`). Hier ist
+kein root verfügbar — `sudo` verlangt ein Passwort, und die Paketierung fehlt (Manjaro:
+weder `dnf` noch `apt-get`, kein `sys-cpu`-Paket in den Repos). Also benutzerlokal nach
+`$HOME/perl5`:
+
+```bash
+cpanm -l "$HOME/perl5" --notest \
+  Sys::CPU Thread::Pool::Simple Test::Exception Test::Deep Test::Output HTML::Query \
+  URI::Find PPI
+```
+
+`cpan -T <Modul>` (der in `doc/UPGRADE` genannte Weg) installiert in die Systemverzeichnisse
+und scheitert ohne root; `cpanm -l` ist die wurzellose Entsprechung davon.
+
+`Sys::CPU` und `Thread::Pool::Simple` brauchen `t/001compile.t` und `t/003safesys.t`,
+`Test::Exception`/`Test::Deep`/`Test::Output`/`HTML::Query` die Fachsuiten, `PPI` vier
+Strukturtests und `URI::Find` `t/007broken_links.t`. Fehlt eines, bricht die betroffene
+Suite mit `Can't locate …` oder erklärt sich `skip_all`.
+
+`PERL5LIB` muss bei **jedem** Lauf gesetzt sein, auch bei einzelnen Dateien:
+
+```bash
+cd /home/mark/git/kivitendo-erp
+export PERL5LIB="$HOME/perl5/lib/perl5"
+```
+
+Testdatenbank in `config/kivitendo.conf` (Datei ist git-ignored), Abschnitt
+`[testing/database]`; nur `db` war leer:
+
+```ini
+host               = localhost
+port               = 5432
+db                 = kivitendo_test
+user               = postgres
+password           =
+template           = template1
+superuser_user     = postgres
+superuser_password =
+```
+
+Die Suite benutzt diese Datenbank zugleich als Auth-Datenbank (`SL/Auth.pm:142`), rührt
+`think5` und `f5-auth` also nicht an. `t/000setup_database.t` wirft sie bei jedem Aufruf
+weg und legt sie neu an — während eines laufenden Testpasses keine zweite DB-Suite starten.
+Da `superuser_user` gleich `user` ist, wird kein zweiter Verbindungshandle geöffnet.
+
+Befehle und am selben Tag gemessene Ergebnisse:
+
+```bash
+perl t/test.pl t/000setup_database.t             # Result: PASS (1 Test,      ~6 s)
+perl t/test.pl t/001compile.t                    # Result: PASS (1086 Tests,  ~80 s)
+perl t/test.pl t/003safesys.t                    # Result: PASS (1086 Tests,  ~80 s)
+perl t/test.pl t/db_helper/price_tax_calculator.t  # Result: PASS (62 Tests,    ~2 s)
+perl t/test.pl t/db_helper/zugferd_data.t        # Result: PASS (15 Tests,     ~2 s)
+perl t/test.pl -f                                # Result: PASS (Files=116, Tests=39154, ~3 min)
+```
+
+`-f` lässt `t/001compile.t` und `t/003safesys.t` weg (`t/test.pl:21-24`) — die beiden sind
+oben einzeln aufgeführt. **Verzeichnisse als Argument funktionieren nicht**:
+`perl t/test.pl t/menu` bricht mit Exit 21, weil TAP::Harness das Verzeichnis als Testdatei
+ausführen will. Stattdessen globben, `perl t/test.pl t/menu/*.t`; das betrifft auch die
+Befehle in Task 7 des Plans.
+
+Einzelne Suiten mehrfach hintereinander zu laufen ist nicht ungefahrlich. `perl t/test.pl
+<datei>` lässt `t/000setup_database.t` weg (`t/test.pl:38-42`), die Datenbank bleibt also
+stehen. `t/secrets.t` bricht im zweiten Lauf mit `doppelter Schlüsselwert verletzt
+Unique-Constraint »secrets_tag_key«`, weil die Zeile `raffle winner` noch vorhanden ist —
+vorher noch einmal `perl t/test.pl t/000setup_database.t` laufen lassen, dann ist sie grün.
+Einzelne Läufe sind also nur aussagekräftig, wenn die Setup-Datei dabei war oder vorher
+lief; sonst meldet die Suite Fehlschläge, die gar keine sind.
+
+Zwei Meldungen im Output sind kein Fehler:
+
+* `Can't opendir(webdav/1): Permission denied` beim DB-Setup
+  (`sql/Pg-upgrade2-auth/clients_webdav.pl:93`) — `webdav/1` gehört `http:http`, Modus 750.
+* `TODO passed: …` bei `t/db_helper/record_links.t` (Fälle 35, 50) und
+  `t/xml_invoice/xml_invoice.t` (36, 62, 76, 98, 116, 142, 160, 174, 200, 214, 240): als
+  offen markierte Fälle, die heute schon grün sind. Die Suite gilt trotzdem als `PASS`.
+
+Vor dieser Einrichtung war kein Test ausführbar: `t/001compile.t` brach mit
+`Can't locate Sys/CPU.pm` (Exit 2, `No subtests run`), und nach gesetztem `db` brach
+`t/000setup_database.t` in `sql/Pg-upgrade2/requirement_specs_print_templates.pl` mit
+`File 'templates/print/Standard/images/draft.png' does not exist`. Grund: `6dd0308d2`
+ersetzte Upstreams Symlink `templates/print/Standard` → `marei` durch das echte
+2013er-Verzeichnis, dem genau die sechs Spenderdateien fehlten, welche die Migration
+verlangt — `SL/DBUpgrade2/Base.pm:100` prüft sie, bevor ein Mandantenverzeichnis überhaupt
+ausgewertet wird. Nachgetragen in `8cc7d44ba`, bytegleich mit `templates/print/marei/`.
+Ohne diesen Nachtrag bricht über `SL/User.pm:521` auch das Anlegen neuer Mandanten.
 
 ZUGFeRD-Ausgabe eines Belegs erzeugen — ein Bootstrap-Skript außerhalb des Repos genügt.
 Es leitet die Wurzel aus seinem eigenen Pfad ab, damit nichts hart verdrahtet ist:
