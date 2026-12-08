@@ -309,9 +309,12 @@ isa_ok($layout, 'SL::Layout::V3', 'erbt von der design40-Kette');
 can_ok($layout, qw(quickbar_nodes skin_open skin_close));
 
 is_deeply([ $layout->quickbar_nodes ],
-          [ qw(master_data_add_customer part_list warehouse_report
-               ar_add_quotation sales_order_list invoice_list gl_list
-               balance_sheet_report follow_up_list) ],
+          [ qw(master_data_reports_customers master_data_reports_articles
+               warehouse_reports_warehouse_content ar_reports_quotations
+               finance5_sales_orders
+               ar_reports_invoices_credit_notes_ar_transactions
+               general_ledger_reports_journal reports_balance_sheet
+               productivity_reports_follow_ups) ],
   'neun Schnellzugriffs-IDs, wie Task 3 und Task 4 sie brauchen');
 
 like($layout->skin_open,  qr{<div class="finance5-skin">},
@@ -382,15 +385,15 @@ use parent qw(SL::Layout::V3);
 # SL::Layout::Finance5::Quickbar über SL::Menu, damit Zugriffsrechte und
 # Routen immer die des Menüs sind.
 my @QUICKBAR_IDS = qw(
-  master_data_add_customer
-  part_list
-  warehouse_report
-  ar_add_quotation
-  sales_order_list
-  invoice_list
-  gl_list
-  balance_sheet_report
-  follow_up_list
+  master_data_reports_customers
+  master_data_reports_articles
+  warehouse_reports_warehouse_content
+  ar_reports_quotations
+  finance5_sales_orders
+  ar_reports_invoices_credit_notes_ar_transactions
+  general_ledger_reports_journal
+  reports_balance_sheet
+  productivity_reports_follow_ups
 );
 
 sub quickbar_nodes {
@@ -825,10 +828,14 @@ Zwei Designentscheidungen, die Task 3 getroffen hat und die bewusst so bleiben:
   2013. Grund: Upstreams `reports_balance_sheet` ist an `client/feature_balance`
   gebunden (`menus/user/00-erp.yaml:968`); eine Kachel darauf würde für Mandanten ohne
   diesen Schalter verschwinden. Der eigene Knoten ist die stabilere Wahl.
-- `master_data_add_customer` und `ar_add_quotation` zeigen auf Anlage-Formulare, wo
-  2013 Listen verlinkt waren. Beide IDs stammen aus dem Task-2-Vertrag; die Listen
-  liegen jetzt zusätzlich als `finance5`-Knoten im Menü. Ob die Kacheln auf Listen
-  zeigen sollen, entscheidet Task 4 beim Umstellen der Ziele.
+- `master_data_add_customer` und `ar_add_quotation` zeigten auf Anlage-Formulare, wo
+  2013 Listen verlinkt waren. **Erledigt in der Task-4-Fixrunde:** die Kacheln zeigen
+  jetzt auf `master_data_reports_customers` und `ar_reports_quotations`.
+- Die Aufträge-Kachel erbte die Umbenennung aus `menus/user/90-sales-order-intake.yaml`
+  („Auftragsbestätigungen"). **Erledigt in der Task-4-Fixrunde** über einen eigenen
+  Knoten `finance5_sales_orders` mit dem bestehenden msgid `Sales Orders` („Aufträge");
+  die Duplikat-Prüfung 3d in `t/menu/finance5_menu.t` hat dafür eine begründete
+  Ausnahmeliste mit genau dieser einen Route.
 
 ---
 
