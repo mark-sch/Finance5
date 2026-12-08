@@ -145,12 +145,6 @@
     // Überschrift noch eine Silbe (38px). Volle Zeile zuerst, dann schrumpfen:
     // mit dieser Regel ist die Überschrift wieder ganz da (153px) und die
     // Leiste bekommt 469 bis 736px.
-    //
-    // Nebenbefund, von dieser Regel nicht betroffen: die Dokumentbreite ist bei
-    // 500px 509px — also seitliches Scrollen. Ursache ist das Kachelraster der
-    // Schnellzugriffsleiste (minmax(9em, 1fr) mit langleichem Kacheltext,
-    // gemessen 164px in 150px Spur), nicht der Kopf; vor und nach diesem Fix
-    // gleich.
     .layout-headline { display: block; }
 
     // Comboboxen auf eigener Zeile. Die Kapsel steht auf 110px fest
@@ -232,6 +226,59 @@
     // Die Breiten aus wi-* (bis 576px) fallen mit: gestapelt braucht die Gruppe
     // den ganzen Platz, den #content ihr lässt.
     #content .wrapper .col { float: none; width: auto; }
+
+    // Die Kachel trennt ihr längstes Wort. Die Beschriftungen kommen aus dem
+    // Menü, und die längste — „Rechnungen, Gutschriften &
+    // Debitorenbuchungen" — enthält ein einziges Wort von 166px Zeilenbreite
+    // (gemessen an den Client-Rechtecks des Textknotens, Kachelenschrift 14px).
+    // An Leerstellen brach der Text schon vorher, nur hier gab es keinen Bruch,
+    // also überstand das Wort den Rand dieser Spuren — bei 480px um 17px und bei
+    // 500px um 9px über die Dokumentkante hinaus (Dokument 497 und 509: die
+    // Seite scrollte seitlich), bei 550px um 39px, bei 600px um 26px und bei
+    // 767px um 23px in die Nachbar-Kachel hinein (Dokument jeweils = Viewport,
+    // der Text trotzdem unlesbar). Die Spuren dieser Stufe sind die schmalsten
+    // der Skala: 134px bis 164px.
+    //
+    // overflow-wrap: break-word trennt hart — ohne Bindestrich, aber überall.
+    // Die Kachel wird dadurch eine Zeile höher (54px → 70px), die Leiste 105px
+    // → 121px bei 500px. Nachgemessen in 1px-Schritten von 320px bis 767px:
+    // danach kein Dokumentueberstand mehr und kein Kacheltext jenseits des
+    // Kachelrands. Vorher: 37 Breiten mit seitlichem Scrollen (480px bis
+    // 516px) und 312 mit überstehendem Kacheltext (480px bis 767px sowie
+    // 857px bis 880px).
+    //
+    // In dieser Stufe, nicht im Grundzustand und nicht in der 1023er-Stufe: mit
+    // der Anweisung dort trennte dasselbe Wort auch bei 900px, wo die Spur
+    // 177px misst — vier Zeilen statt drei, die letzte 10px breit, und das auf
+    // dem breiten Bild. Der Preis dort wäre schlimmer als der Restbefund, den
+    // es verhindert: in 857px bis 880px steht der Text 1px bis 5px über den
+    // Kachelrand, also in den 4.2px Zwischenraum und das 7px padding der
+    // Nachbar-Kachel, ohne dass die Seite seitlich scrollte (Dokument =
+    // Viewport); bei 768px, bei 900px und bei 1023px misst die Kachel 0px.
+    // Abhilfe für dieses Band wäre eine weitere Spur (13em statt 12em
+    // Untergrenze, gemessen 4 Spuren zu 222px und 3 Reihen bei 900px statt 5 zu
+    // 177px und 2 — anderes Bild, als Task 4 und 5 es beschreiben) oder die
+    // Trennung mit der 10px-Zeile. Beides ist Entscheidung für Task 7, nicht
+    // Gegenstand dieses Restfehlers.
+    //
+    // Erwogen und verworfen, jeweils gemessen bei 500px:
+    //   minmax(min(9em, 100%), 1fr) — Dokument blieb 509. auto-fit teilt den
+    //     Behälter in drei Spuren zu 163.875px (3 × 163.875 + 2 × 4.2 Abstand),
+    //     die Untergrenze 9em = 126px greift nie; geklemmt wird also etwas, das
+    //     nie anliegt. Erst recht wirkt die Klemme nicht bei 400px, wo die
+    //     479er-Stufe ohnehin auf 1fr steht.
+    //   min-width: 0 an der Kachel — dieselbe Spur, dasselbe Überstehen (509).
+    //   overflow-wrap: anywhere — gleiche Messwerte wie break-word, aber es
+    //     verkleinert zusätzlich die min-content-Breite und damit die
+    //     Rasterberechnung; wo nichts umzubrechen ist, soll nichts enger dürfen.
+    //   hyphens: auto — wirkt nicht. Die Auslieferung setzt kein lang-Attribut
+    //     (SL/Form.pm:475 schreibt ein nacktes <html>), und auch mit
+    //     nachträglich gesetztem lang="de" (wie "en") blieb das Wort bei
+    //     hyphens: auto ungetrennt: Überstehen weiterhin 9px, Höhe 54px. Ein
+    //     Wort ohne Sprache hat keine Silben.
+    .finance5-quickbar[data-f5-quickbar-collapsed="false"] ul > li > a {
+      overflow-wrap: break-word;
+    }
 
     .finance5-quickbar[data-f5-quickbar-collapsed="false"] ul {
       grid-template-columns: repeat(auto-fit, minmax(9em, 1fr));

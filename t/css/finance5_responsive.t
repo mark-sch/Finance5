@@ -3,7 +3,7 @@ use strict;
 use utf8;
 use FindBin;
 use File::Spec;
-use Test::More tests => 22;
+use Test::More tests => 25;
 
 # Responsiver Rahmen, Menü und Masken (Task 5). Geprüft wird zweierlei: die
 # LESS-Datei mit ihren Breakpoints und Selektoren, und — nach dem Vorgang aus
@@ -78,6 +78,19 @@ like($less, qr/finance5-nav-toggle/, 'Menüknopf ist definiert');
 my $stufe_767 = ohne_kommentare(stufe(767) // '');
 like($stufe_767, qr/\.layout-headline\s*\{\s*display\s*:\s*block\b/,
    'die Kopfzeilen-Stapelung steht in der 767er-Stufe, nicht nur in der 479er');
+
+# Das trennbare Kachelwort gehört in die 767er-Stufe. Dort sind die Spuren am
+# schmalsten (134px bis 164px), während das längste Wort der Leiste 166px misst
+# („Rechnungen, Gutschriften & Debitorenbuchungen" aus dem Menü) — ohne Trennung
+# überstand es die Spur und schob die Seite seitlich: Dokument 509 bei 500px,
+# 497 bei 480px, und in 550px bis 767px 23px bis 39px weit in die Nachbar-Kachel
+# hinein. Am Grundzustand darf die Anweisung nicht stehen: gemessen trennte sie
+# dort auch bei 900px die vierte Zeile 10px breit ab, obwohl die Spur dort
+# 177px misst. Wie bei der Kopfzeilen-Stapelung kann eine Nadel auf den
+# gebauten Stand die Stufe nicht belegen — beide liefern dieselbe Kette.
+like($stufe_767,
+     qr/\.finance5-quickbar\[data-f5-quickbar-collapsed="false"\]\s+ul\s*>\s*li\s*>\s*a\s*\{[^}]*\boverflow-wrap\s*:\s*break-word\b/,
+   'die Kachel trennt ihr längstes Wort in der 767er-Stufe');
 
 # Dasselbe Mittel gegen den Beschnitt der Combobox-Listen: die Kapsel auf voller
 # Zeile. clear fehlt zu lassen wäre kein Fehler im gebauten CSS, aber einer im
@@ -178,6 +191,23 @@ ok(defined $built
 ok(defined $built
    && index($built, '.finance5-skin .layout-actionbar>div.layout-actionbar-combobox{float:none;clear:both;width:auto}') >= 0,
    'die Combobox-Zeile ist im gebauten CSS enthalten');
+
+# Worttrennung der Kachel im gebauten Stand (die andere Hälfte derselben
+# Prüfung: die strukturelle oben belegt die Stufe, diese belegt die Bytes).
+# Fällt sie aus, während die strukturelle grün bleibt, wurde nach der LESS-
+# Änderung nicht gebaut.
+ok(defined $built
+   && index($built, '.finance5-skin .finance5-quickbar[data-f5-quickbar-collapsed=false] ul>li>a{overflow-wrap:break-word}') >= 0,
+   'die Kacheltrennung steht im gebauten CSS');
+
+# Und die Gegenseite: die Grundzustands-Kette der Kachel darf *ohne* die
+# Trennung gebaut sein. Wer die Anweisung in den Grundzustand zieht, verliert
+# diese Nadel — und bekommt ein gebrochenes Wort auf dem breiten Bild: bei
+# 900px trennte die Anweisung dort eine vierte Zeile von 10px ab, obwohl das
+# Wort innerhalb des Kachelrands blieb (3px Platz bis an den Rand, gemessen).
+ok(defined $built
+   && index($built, '.finance5-skin .finance5-quickbar[data-f5-quickbar-collapsed=false] ul>li>a{display:block;padding:.2em .5em}') >= 0,
+   'die Kachel-Grundregel trennt keine Worte auf breiten Bildern');
 
 # Die Spezifitätsfalle: die kurze Form (.finance5-skin .layout-actionbar
 # div.layout-actionbar-combobox-head) verliert gegen Upstream
