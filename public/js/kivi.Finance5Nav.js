@@ -56,7 +56,16 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
+  /* Zurücksetzen nur bei echtem Stufenwechsel. Ein resize heißt nicht, dass
+     das Bild umgeschlagen hat: auf dem Telefon löst schon das Ein- und
+     Ausblenden der Adressleiste resize aus, und ein offen gelesenes Menü
+     schnappte dabei zu. Verglichen wird die Antwort des Stylesheets — schaltbar
+     oder nicht —, nicht eine zweite Zahl (siehe schaltbar). */
+  let stufe = schaltbar();
   window.addEventListener('resize', () => {
+    const jetzt = schaltbar();
+    if (jetzt === stufe) return;
+    stufe = jetzt;
     offen = false;
     wenden();
   });

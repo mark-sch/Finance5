@@ -3,9 +3,19 @@
 // Upstream in responsive.less selbst benutzt (479, 767, 1023, 1110 — Zeilen 9,
 // 16, 66, 117); eine fünfte Stufe kommt nicht hinzu. 1110px trägt hier keine
 // Regel, weil nichts an dieser Breite umschlägt — gemessen: Menüstreifen
-// 1303px (eine Reihe erst ab ~1330px), Aktionsleiste übersteht ab unter ~597px,
-// Maskenspalten ab unter 767px. Upstreams eigener 1110er-Block in
-// responsive.less:117 ist ebenfalls leer.
+// 1303px (eine Reihe erst ab ~1330px), die Aktionsleiste „Rechnung erfassen"
+// braucht 698px für eine Reihe und bricht darunter um, Maskenspalten ab unter
+// 767px. Upstreams eigener 1110er-Block in responsive.less:117 ist ebenfalls
+// leer.
+//
+// Die Stufen stehen hier auf max-width, also der Viewport-Breite, während
+// Upstream seine sechs Blöcke auf *-device-width (responsive.less:9,16,
+// 43,66,94,117)
+// — bewusst: die Gerätebreite ist headless nicht messbar und weicht auf
+// Desktop-Plattformen von der Fensterbreite ab. Der Preis ist real und gehört
+// genannt: Finance5 stapelt schon, wenn nur das *Fenster* schmal ist, während
+// Upstreams Tabellenbreiten-Regeln dann unberührt bleiben (sie greifen nur auf
+// echten Geräten unterhalb dieser Breiten).
 //
 // Nachgeprüfte Selektoren — alle gerendert:
 //   #content       SL/Layout/Content.pm:7 (kein Template, aber Teil der Antwort)
@@ -13,10 +23,14 @@
 //   .wrapper .col  main.less:519 (float: left) — das echte Zweispalten-Mittel
 //                  der Masken, 155 Treffer in templates/design40_webpages/,
 //                  u.a. gl/search.html:80,98,122,137 und contact/form.html:173
-//   .layout-headline, .layout-actionbar  SL/Layout/ActionBar.pm, scaffolding.less:84
-// Verworfen, weil niemand sie rendert: .mx-form, .mx-field-group, .mx-content
-// (grep -rn über templates/design40_webpages/ liefert für alle drei null Treffer;
-// .mx-content steht sonst nur in den Finance5-Dateien selbst).
+//   .layout-headline     menu_actionbar.less:32 (display: flex)
+//   .layout-actionbar    scaffolding.less:84, SL/Layout/ActionBar.pm:31
+// Verworfen, weil niemand sie rendert: jede .mx-*-Klasse. Die Namen sind
+// Upstream-Mischungen (mixins.less:57 .mx-thead-th, tables.less:303 ruft sie als
+// .mx-thead-th()); grep -ho 'mx-[a-z][a-z-]*' über templates/design40_webpages/,
+// SL und public/js liefert null Treffer — es gibt keine Klasse, die ein
+// Template, Perl oder JavaScript setzt. t/css/finance5_responsive.t hält alle
+// mx-Namen aus den Finance5-Regeln fern.
 
 // ---------------------------------------------------------------------------
 // Breite Fenster (Grundzustand)
@@ -48,10 +62,19 @@
   .layout-headline > h1,
   .layout-headline .layout-actionbar { min-width: 0; }
 
+  // flow-root statt overflow: hidden. Beides schießt die schwimmenden Knöpfe
+  // ein (menu_actionbar.less:51,76,129 — separator, action, combobox sind
+  // float: left), aber hidden schnitt zusätzlich still ab: gemessen bei 500px
+  // an „Rechnung erfassen" hing die geöffnete Combobox-Liste von „Export"
+  // 125px über die linke Kante, alle vier Einträge (Vorschau, Drucken und
+  // Buchen, E-Mail, Factur-X/ZUGFeRD/XRechnung) waren unsichtbar und nicht
+  // treffbar, ohne dass die Seite seitlich scrollte — ein Scrollbalken hätte
+  // wenigstens angezeigt, dass etwas fehlt. Ein flow-root-Block schießt
+  // dieselben Floats ein, ohne abzuschneiden: was übersteht, bleibt sichtbar.
   .layout-actionbar {
     flex-shrink: 1;
     height: auto;
-    overflow: hidden;
+    display: flow-root;
   }
 
   // Die Kachelliste. Upstream setzt für ul weder list-style noch padding
@@ -111,6 +134,53 @@
     // display:inline-block und schlägt damit die UA-Regel für [hidden] — diese
     // Autor-Regel stellt hidden wieder her.
     .finance5-nav-toggle[hidden] { display: none; }
+
+    // Kopf stapeln — die Maßnahme gegen den Beschnitt aus dem Grundzustand.
+    // Bis hierher stand diese Regel allein in der 479er-Stufe, und im Band
+    // 480–767 blieb .layout-headline ein flex-Container (menu_actionbar.less:32),
+    // in dem die Leiste neben der Überschrift schrumpfte. Gemessen am Stand
+    // vor diesem Fix bei 500 und 600px: die Überschrift auf Breite null
+    // gedrückt (ihr Text abgeschnitten), die Leiste auf 469px gequetscht und
+    // ihr Inhalt durch overflow: hidden beschnitten. Bei 767px blieb von der
+    // Überschrift noch eine Silbe (38px). Volle Zeile zuerst, dann schrumpfen:
+    // mit dieser Regel ist die Überschrift wieder ganz da (153px) und die
+    // Leiste bekommt 469 bis 736px.
+    //
+    // Nebenbefund, von dieser Regel nicht betroffen: die Dokumentbreite ist bei
+    // 500px 509px — also seitliches Scrollen. Ursache ist das Kachelraster der
+    // Schnellzugriffsleiste (minmax(9em, 1fr) mit langleichem Kacheltext,
+    // gemessen 164px in 150px Spur), nicht der Kopf; vor und nach diesem Fix
+    // gleich.
+    .layout-headline { display: block; }
+
+    // Comboboxen auf eigener Zeile. Die Kapsel steht auf 110px fest
+    // (menu_actionbar.less:126, width: 110px in Zeile 131, float: left in 129),
+    // ihre Liste ist mit min-width 140px (Zeile 178) und shrink-to-fit-Zellen
+    // immer breiter — gemessen 179px — und schwimmt nach rechts (Zeile 179),
+    // hängt also über die linke Kante der Kapsel hinaus. Solange die Leiste
+    // beschnitt (Grundzustand), war damit bei 500px jede geöffnete Liste
+    // teilweise nicht im Bild; „Export" hing 125px über der Kante und ihre
+    // vier Einträge waren weder zu sehen noch zu treffen.
+    //
+    // Auf eigener, voller Zeile passt die Liste in die Kapsel. clear ist kein
+    // Schmuck: ohne schiebt der Browser die Block-Box über die vorausgehende
+    // Float-Reihe, und die Kapseln lagen deckungsgleich aufeinander — gemessen
+    // alle bei top 245, also nur eine davon treffbar.
+    .layout-actionbar > div.layout-actionbar-combobox {
+      float: none;
+      clear: both;
+      width: auto;
+    }
+
+    // head und list ebenfalls von float. Der Selektor spiegelt Upstreams Kette
+    // (Zeile 134 und 175: .layout-actionbar div.layout-actionbar-combobox
+    // div.layout-actionbar-combobox-head) — mit einem div weniger verlöre die
+    // Regel knapp an Spezifität, gemessen blieb float: right stehen, die Kapsel
+    // hatte Höhe null und ihr Knopf lag außer Fluss.
+    .layout-actionbar div.layout-actionbar-combobox div.layout-actionbar-combobox-head,
+    .layout-actionbar div.layout-actionbar-combobox div.layout-actionbar-combobox-list {
+      float: none;
+    }
 
     // Der Streifen aus dreizehn Knoten braucht 1303px für eine Reihe; auf
     // diesem Bild wären das vier Reihen und seitliches Überstehen. Also
@@ -178,24 +248,29 @@
       grid-template-columns: 1fr;
     }
 
-    // Kopfzeile und Überschrift weichen auf dieser Breite voll aus: die
-    // Aktionsleiste bekommt keinen Rest mehr neben der Überschrift.
-    .layout-headline { display: block; }
+    // Die Kopfzeile stapelt bereits die 767er-Stufe (dorthin aus dieser Stufe
+    // hochgezogen, siehe dort), damit die Aktionsleiste auch im Band 480–767
+    // eine volle Zeile bekommt.
   }
 }
 
 // ---------------------------------------------------------------------------
 // Tabellen
 // ---------------------------------------------------------------------------
-// Tabellen bleiben inhaltlich breit; der Container scrollt. Upstream bietet
-// dafür bereits .horizontal-scroll-wrapper (main.less:560), das Upstream in 14
-// Stellen neun Vorlagen nutzt (report_generator/html_report.html:14,
-// csv_import/form.html:239, invoice/tabs/basic_data.html, ...).
-// Die Finance5-Klasse wird an dieselbe Regel gehängt, nicht daneben gesetzt:
-// ein zweiter overflow-x wäre ein zweiter Mechanismus, der bei einem
-// Upstream-Change auseinanderläuft.
-.finance5-skin .finance5-table-scroll:extend(.horizontal-scroll-wrapper) { }
+// Tabellen bleiben inhaltlich breit und scrollen am Ort. Das leistet Upstreams
+// .horizontal-scroll-wrapper (main.less:560: overflow-x: auto !important), das
+// Upstream selbst in 14 Stellen neun Vorlagen nutzt (report_generator/
+// html_report.html:14, csv_import/form.html:239, invoice/tabs/basic_data.html,
+// …). Eine eigene Klasse .finance5-table-scroll war hier als :extend an dieselbe
+// Regel gehängt und ist wieder weg: keine Vorlage, kein Perl und kein Skript
+// rendert sie — derselbe Maßstab, der oben die mx-*-Selektoren entfernt hat. Ein
+// zweiter Scrollmechanismus wäre außerdem einer, der bei jedem Upstream-Change
+// auseinanderläuft. Wer eine breite Tabelle in einen Scrollcontainer stellen
+// will, nutzt die Upstream-Klasse.
 
+// ---------------------------------------------------------------------------
+// Ohne Scripting
+// ---------------------------------------------------------------------------
 // Der Umschaltknopf der Schnellzugriffsleiste kommt — wie der Menüknopf — mit
 // hidden aus templates/design40_webpages/menu/finance5_quickbar.html, und
 // buttons.less:39-43 hielt ihn bislang sichtbar (von Task 4 als bekannt

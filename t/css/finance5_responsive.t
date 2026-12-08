@@ -3,7 +3,7 @@ use strict;
 use utf8;
 use FindBin;
 use File::Spec;
-use Test::More tests => 14;
+use Test::More tests => 22;
 
 # Responsiver Rahmen, Menü und Masken (Task 5). Geprüft wird zweierlei: die
 # LESS-Datei mit ihren Breakpoints und Selektoren, und — nach dem Vorgang aus
@@ -25,9 +25,41 @@ sub slurp {
 # die Datei löscht. Ohne Ersatzwert schüttet jeder Match "Use of uninitialized
 # value" in die Testausgabe; grün werden die Prüfungen dadurch nicht, sie fallen
 # nur sauber auf.
-my $less  = slurp(File::Spec->catfile($less_dir, 'finance5', 'responsive.less')) // '';
-my $theme = slurp(File::Spec->catfile($less_dir, 'finance5', 'theme.less')) // '';
-my $built = slurp(File::Spec->catfile($root, 'public', 'css', 'design40', 'style.css'));
+my $less   = slurp(File::Spec->catfile($less_dir, 'finance5', 'responsive.less')) // '';
+my $theme  = slurp(File::Spec->catfile($less_dir, 'finance5', 'theme.less')) // '';
+my $rahmen = slurp(File::Spec->catfile($less_dir, 'finance5', 'finance5.less')) // '';
+my $built  = slurp(File::Spec->catfile($root, 'public', 'css', 'design40', 'style.css'));
+
+# Kommentare sind Begründung, nicht Regel: sie nennen die verworfenen Namen
+# gerade eben doch. Diese Datei entfernt sie vor jeder Musterprüfung.
+sub ohne_kommentare {
+  my ($text) = @_;
+  $text =~ s{//[^\n]*}{}g;
+  return $text;
+}
+
+# Inhalt einer @media-Stufe aus dem LESS-Quelltext, von der öffnenden Klammer
+# der Bedingung bis zu ihrer Gegenklammer. Ein Regex wäre zu eng: die Stufen
+# enthalten selbst geschweifte Klammern, und die 479er-Stufe ist inzwischen leer
+# bis auf eine Begründung — eine Nadel auf die gebaute Datei allein könnte die
+# Stapelung also nicht von der richtigen Stufe verlangen.
+sub stufe {
+  my ($breite) = @_;
+  my $anfang = index($less, '(max-width: ' . $breite . 'px)');
+  return undef if $anfang < 0;
+  my $klammer = index($less, '{', $anfang);
+  return undef if $klammer < 0;
+  my $tiefe = 0;
+  for (my $i = $klammer; $i < length $less; $i++) {
+    my $zeichen = substr $less, $i, 1;
+    $tiefe++ if $zeichen eq '{';
+    if ($zeichen eq '}') {
+      $tiefe--;
+      return substr($less, $klammer + 1, $i - $klammer - 1) if $tiefe == 0;
+    }
+  }
+  return undef;
+}
 
 my @breakpoints = $less =~ /\(max-width:\s*(\d+)px\)|\(min-width:\s*(\d+)px\)/g;
 my %seen = map { $_ => 1 } grep { $_ } @breakpoints;
@@ -35,14 +67,68 @@ my %seen = map { $_ => 1 } grep { $_ } @breakpoints;
 ok($seen{479},  'Breakpoint 479px vorhanden');
 ok($seen{767},  'Breakpoint 767px vorhanden');
 ok($seen{1023}, 'Breakpoint 1023px vorhanden');
-like($less, qr/finance5-nav-toggle/,      'Menüknopf ist definiert');
-like($less, qr/finance5-table-scroll/,    'Tabellen-Scrollcontainer ist definiert');
+like($less, qr/finance5-nav-toggle/, 'Menüknopf ist definiert');
 
-# Gebautes CSS: index() statt like(), und ein Muster, das im Minifier wirklich
-# so vorkommt. like() auf der 153 KB langen Einzelzeile würde im Fehlschlag
-# die ganze Datei ausschütten.
-ok(defined $built && index($built, '.finance5-skin .finance5-nav-toggle{') >= 0,
-   'Menüknopf ist im gebauten CSS enthalten');
+# Die Kopfzeilen-Stapelung gehört in die 767er-Stufe und nicht in die
+# 479er-Stufe: im Band 480–767 war .layout-headline sonst ein flex-Container,
+# in dem die Leiste neben der Überschrift schrumpfte — gemessen am Stand vor
+# diesem Fix: Überschrift auf Breite null, Leiste beschnitten. Eine Nadel auf
+# die gebaute Datei würde diese Prüfung nicht hergeben, weil die 479er-Stufe
+# dieselbe Kette liefert.
+my $stufe_767 = ohne_kommentare(stufe(767) // '');
+like($stufe_767, qr/\.layout-headline\s*\{\s*display\s*:\s*block\b/,
+   'die Kopfzeilen-Stapelung steht in der 767er-Stufe, nicht nur in der 479er');
+
+# Dasselbe Mittel gegen den Beschnitt der Combobox-Listen: die Kapsel auf voller
+# Zeile. clear fehlt zu lassen wäre kein Fehler im gebauten CSS, aber einer im
+# Browser — die Kapseln lägen deckungsgleich.
+like($stufe_767,
+     qr/\.layout-actionbar\s*>\s*div\.layout-actionbar-combobox\s*\{[^}]*\bfloat\s*:\s*none\b[^}]*\bclear\s*:\s*both\b/,
+   'Comboboxen bekommen in der 767er-Stufe eine ganze, freigeräumte Zeile');
+
+# Nur die vier Breakpoints, die Upstream in responsive.less:9,16,66,117 selbst
+# benutzt (479, 767, 1023, 1110). Ein eigener Wert wäre eine fünfte Stufe, die
+# niemand pflegt.
+my @fremde = sort grep { !/^(?:479|767|1023|1110)$/ } keys %seen;
+is_deeply(\@fremde, [], 'keine eigenen Breakpoints erfunden');
+
+# Selektoren, die niemand rendert, sind toter Code. Nachgeprüft am Baum:
+#   grep -ho 'mx-[a-z][a-z-]*' templates/design40_webpages/ SL public/js  → 0
+# Die mx-Namen sind Upstream-Mischungen (mixins.less:57 .mx-thead-th, aufgerufen
+# als .mx-thead-th() in tables.less:303,693,809); als Klasse setzt sie niemand.
+#
+# Das Muster fängt jeden mx-*-Namen, nicht nur die drei, die einmal durchgefallen
+# sind — sonst setzt jemand die nächste Mischung als Selektor, und der Wächter
+# schweigt, während sein Kommentar Vollständigkeit behauptet.
+my @tote = ohne_kommentare($less . $theme . $rahmen) =~ /\bmx-[a-z][a-z-]*\b/g;
+# is_deeply statt unlike: ein Treffer wird als Liste der Fundstellen ausgegeben,
+# nicht als die drei Dateien.
+is_deeply(\@tote, [],
+   'die nicht gerenderten mx-*-Selektoren stehen in keiner Finance5-Regel');
+
+# .finance5-table-scroll war als Tabellenwrapper gedacht und ist weg: keine
+# Vorlage, kein Perl und kein Skript rendert die Klasse. Tabellen scrollen über
+# Upstreams .horizontal-scroll-wrapper (main.less:560), das unten mit eigener
+# Nadel belegt ist. Der Name bleibt hier verboten, damit er nicht als zweite
+# Spur einer zweiten Scrollmethode zurückkehrt.
+my @ohne_nutzer = ohne_kommentare($less . $theme . $rahmen) =~ /\bfinance5-table-scroll\b/g;
+is_deeply(\@ohne_nutzer, [],
+   'ohne Nutzer gibt es keine eigene Tabellenklasse in den Finance5-Regeln');
+
+# ---------------------------------------------------------------------------
+# Gebautes CSS
+# ---------------------------------------------------------------------------
+# index() statt like(): like() auf der 155 KB langen Einzelzeile würde im
+# Fehlschlag die ganze Datei ausschütten. Die Ketten sind aus den Bytes des
+# Minifiers abgetippt, nicht aus dem LESS geraten.
+
+# Wörtlich die Grundzustands-Regel. Die 767er-Stufe enthält dieselbe Vorsilbe
+# mit display:inline-block; eine Nadel, die nur «.finance5-skin
+# .finance5-nav-toggle{» sucht, traf beide und blieb grün, wenn die
+# Grundzustands-Regel gelöscht wird — der Knopf wäre dann auf dem breiten Bild
+# sichtbar, weil buttons.less:39-43 jedem button display:inline-block gibt.
+ok(defined $built && index($built, '.finance5-skin .finance5-nav-toggle{display:none}') >= 0,
+   'Menüknopf ist im gebauten CSS auf breiten Bildern verborgen');
 
 # Ohne Scripting muss der Umschaltknopf verschwinden: buttons.less:39-43 gibt
 # jedem button display:inline-block und schlägt damit die UA-Regel für
@@ -51,15 +137,8 @@ ok(defined $built
    && index($built, '.finance5-skin .finance5-quickbar-toggle[hidden]{display:none}') >= 0,
    'hidden-Umschaltknopf bleibt ohne Scripting unsichtbar');
 
-# Nur die vier Breakpoints, die Upstream in responsive.less:9,16,66,117 selbst
-# benutzt (479, 767, 1023, 1110). Ein eigener Wert wäre eine fünfte Stufe, die
-# niemand pflegt.
-my @fremde = sort grep { !/^(?:479|767|1023|1110)$/ } keys %seen;
-is_deeply(\@fremde, [], 'keine eigenen Breakpoints erfunden');
-
 # Die einspaltigen Masken müssen im gebauten CSS stehen, sonst ist der
-# wichtigste Task-Bestandteil nur Quelltext. Abgetippt aus den Bytes des
-# Minifiers, nicht aus dem LESS geraten. Der #content-Anker ist kein Schmuck:
+# wichtigste Task-Bestandteil nur Quelltext. Der #content-Anker ist kein Schmuck:
 # scaffolding.less:142 (body #content .wrapper > .col) und lists.less:112
 # (div.list.col) setzen float:left ebenfalls über eine ID, und ohne ID in
 # diesem Selektor blieb die Regel im Browser wirkungslos — gemessen, indem die
@@ -80,7 +159,7 @@ my @ohne_guard;
 while (($built // '') =~ m/([^{}]+)\{([^{}]*)\}/g) {
   my ($waehler, $block) = ($1, $2);
   # .finance5-quickbar allein trifft auch .finance5-quickbar-toggle — dessen
-  # hidden-Regel ist der Gegenstand von Prüfung 7, nicht dieser hier.
+  # hidden-Regel ist der Gegenstand der Prüfung oben, nicht dieser hier.
   next unless $waehler =~ /\.finance5-quickbar(?![\w-])/
            && $block =~ /(?:^|;)\s*display\s*:/;
   push @ohne_guard, $waehler unless $waehler =~ /data-f5-quickbar-collapsed/;
@@ -88,34 +167,43 @@ while (($built // '') =~ m/([^{}]+)\{([^{}]*)\}/g) {
 is_deeply(\@ohne_guard, [],
   'jede display-Regel der Leiste ist an das Zustand-Attribut gebunden');
 
-# Selektoren, die niemand rendert, sind toter Code. Nachgeprüft am Baum:
-#   grep -rn "mx-field-group\|mx-form" templates/design40_webpages/  → 0 Treffer
-#   git grep -n "mx-content"            → nur diese Theme-Dateien selbst
-#   grep -rn 'id="content"' templates/design40_webpages/ → 0 Treffer, aber
-#   SL/Layout/Content.pm:7 schreibt <div id='content'> — #content also real.
-# Diese Prüfung hält die Verworfenen fern, nachdem sie einmal rausgeflogen
-# sind — auch in theme.less: dort stand seit Task 1 ein Selektor .mx-content
-# neben #content, den niemand rendert. Er ist in diesem Task weg. Kommentare
-# werden vorher entfernt, denn die Begründung der Streichung nennt den Namen
-# gerade eben doch.
-(my $regeln = $less . $theme) =~ s{//[^\n]*}{}g;
-my @tote = $regeln =~ /\b(?:mx-form|mx-field-group|mx-content)\b/g;
-# is_deeply statt unlike: ein Treffer wird als Liste der Fundstellen ausgegeben,
-# nicht als die beiden Dateien.
-is_deeply(\@tote, [],
-   'die nicht gerenderten mx-*-Selektoren stehen in keiner Finance5-Regel');
+# Die drei neuen Ketten aus dem gebauten Stand (Review-Fund Important 1).
+ok(defined $built && index($built, '.finance5-skin .layout-headline{display:block}') >= 0,
+   'die Kopfzeilen-Stapelung ist im gebauten CSS enthalten');
 
-# Kein zweiter Scrollmechanismus: .finance5-table-scroll wird mit :extend an
-# Upstreams bestehende Regel für .horizontal-scroll-wrapper gehängt, statt
-# overflow-x ein zweites Mal zu setzen. Die Nadel zeigt beide Namen in EINER
-# Regel — in der Reihenfolge, die LESS bei der :extend-Auflösung bildet (der
-# eigene Selektor zuerst), wie am gebauten Stand abgetippt.
 ok(defined $built
-   && index($built, '.finance5-skin .finance5-table-scroll,.horizontal-scroll-wrapper{overflow-x:auto!important}') >= 0,
-   'Tabellen-Scrollcontainer nutzt Upstreams bestehende Regel');
+   && index($built, '.finance5-skin .layout-actionbar{flex-shrink:1;height:auto;display:flow-root}') >= 0,
+   'die Aktionsleiste schießt ihre Floats ohne Beschnitt ein');
 
-# Zwei weitere Ketten aus dem gebauten Stand:
-#
+ok(defined $built
+   && index($built, '.finance5-skin .layout-actionbar>div.layout-actionbar-combobox{float:none;clear:both;width:auto}') >= 0,
+   'die Combobox-Zeile ist im gebauten CSS enthalten');
+
+# Die Spezifitätsfalle: die kurze Form (.finance5-skin .layout-actionbar
+# div.layout-actionbar-combobox-head) verliert gegen Upstream
+# (menu_actionbar.less:143 mit zwei div-Stufen) und war im Browser wirkungslos —
+# gemessen blieb float: right stehen und die Kapsel hatte Höhe null. Die Nadel
+# hält die lange Kette, nicht bloß float:none irgendwo.
+ok(defined $built
+   && index($built, '.finance5-skin .layout-actionbar div.layout-actionbar-combobox div.layout-actionbar-combobox-head,.finance5-skin .layout-actionbar div.layout-actionbar-combobox div.layout-actionbar-combobox-list{float:none}') >= 0,
+   'Knopf und Liste der Combobox lösen im gebauten CSS von float');
+
+# Kein overflow:hidden mehr an der Aktionsleiste — die Kette oben prüft die
+# neue Regel, diese prüft das Verschwinden der alten. Wer overflow:hidden
+# zurückholt, bekommt hier einen Ausfall, nicht nur einen anderen Wert.
+my @beschnitt;
+while (($built // '') =~ m/([^{}]+)\{([^{}]*)\}/g) {
+  my ($waehler, $block) = ($1, $2);
+  # Nur Regeln, deren *Gegenstand* die Leiste ist: .layout-actionbar am Ende des
+  # Selektors. Die Vorsilbe allein traf auch Upstream
+  # (.layout-actionbar div.layout-actionbar-combobox-list), und dessen
+  # overflow:hidden gehört zur Upstream-Combobox, nicht zur Leiste.
+  next unless grep { /\.layout-actionbar(?![\w-])\s*\z/ } split /,/, $waehler;
+  push @beschnitt, $waehler if $block =~ /(?:^|;)\s*overflow(?:-x)?\s*:/;
+}
+is_deeply(\@beschnitt, [],
+   'keine Regel der Aktionsleiste beschnitt ihren Inhalt');
+
 # Der Zustandsmarker ist die einzige Verabredung zwischen
 # public/js/kivi.Finance5Nav.js und dieser LESS-Datei. Fällt er weg oder wird
 # er umbenannt, schaltet der Knopf ins Leere und kein anderer Test fiele aus.
@@ -129,3 +217,16 @@ ok(defined $built
 ok(defined $built
    && index($built, '.finance5-skin .finance5-nav-toggle:focus,.finance5-skin .finance5-quickbar-toggle:focus{outline:2px solid #1b3f77;outline-offset:2px;background-color:#122a51;color:#fff}') >= 0,
    'Tastaturfokus beider Knöpfe ist im gebauten CSS geregelt');
+
+# Tabellen scrollen über Upstreams eigene Regel — die Nadel hält sie, weil die
+# Finance5-Klasse ohne Nutzer weggefallen ist. Fällt sie aus, ist entweder die
+# Upstream-Regel nicht mehr gebaut oder der Build vergessen.
+ok(defined $built
+   && index($built, '.horizontal-scroll-wrapper{overflow-x:auto!important}') >= 0,
+   'Upstreams Tabellen-Scrollcontainer steht im gebauten CSS');
+
+# Und die andre Seite desselben Beweises: die gestrichene tote Regel darf auch
+# im gebauten Stand nicht mehr stehen. Fällt diese Prüfung aus, wurde nach der
+# Löschung von theme.less nicht neu gebaut.
+ok(defined $built && index($built, '.finance5-skin .mx-thead-th') < 0,
+   'die gestrichene mx-thead-th-Regel steht auch im gebauten CSS nicht mehr');

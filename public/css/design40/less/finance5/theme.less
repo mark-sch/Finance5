@@ -1,10 +1,16 @@
 // Finance5-Farb- und Rahmen-Thema. Nutzt nur die @f5-*-Variablen aus
 // custom_less_variables.less, damit ein Farbumschlag eine Datei betrifft.
+//
+// Keine .mx-*-Klasse: die Namen sind Upstream-Mischungen (mixins.less:57
+// .mx-thead-th, aufgerufen als .mx-thead-th() in tables.less:303,693,809). Nach
+// dem Bauen stehen sie zwar als Klassen in style.css, aber kein Template, kein
+// Perl und kein JavaScript setzt sie. Bis hierher lief aus dem Plan (Task 1)
+// noch eine Regel .finance5-skin .mx-thead-th mit — toter Code, gestrichen;
+// t/css/finance5_responsive.t hält Quelltext und Baustand nach.
 .finance5-skin {
   background-color: @f5-page-bg;
 
-  .mx-thead-th { background-color: @f5-primary-dark; }
-  a            { color: @f5-primary; }
+  a { color: @f5-primary; }
 
   // Nur #content — das in Task 5 geprüfte Markup (SL/Layout/Content.pm:7).
   // Ein zweiter Selektor .mx-content war hier mit aufgenommen worden, wird von
