@@ -3,7 +3,7 @@ use strict;
 use utf8;
 use FindBin;
 use File::Spec;
-use Test::More tests => 8;
+use Test::More tests => 9;
 
 my $root = File::Spec->catdir($FindBin::Bin, File::Spec->updir, File::Spec->updir);
 
@@ -34,6 +34,14 @@ my ($page_block)  = $page  =~ m{(<select name="menustyle".*?</select>)}is;
 
 my @admin_styles = ( $admin_block // '' ) =~ m{\bid\s*=>\s*'([^']*)'}g;
 my @page_styles  = ( $page_block  // '' ) =~ m{<option value="([^"]*)"}g;
+
+# Schwelle vor dem Vergleich: fehlen beide Blöcke — weil upstream die
+# Selektorerzeugung je umbaut — stehen zwei leere Listen da und is_deeply ist
+# grün, ohne etwas zu prüfen. Vier, weil beide Listen derzeit vier Stile nennen
+# (old, v3, neu, finance5); die Prüfung darf also nicht bei jeder Erweiterung
+# zicken, sondern muss lediglich den Leerlauf melden.
+ok(@admin_styles >= 4 && @page_styles >= 4,
+   'beide Auswahllisten sind ausgelesen und gefüllt');
 
 is_deeply([ sort @admin_styles ], [ sort @page_styles ],
           'beide Auswahllisten nennen dieselben Menüstile');

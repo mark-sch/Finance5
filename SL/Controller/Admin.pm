@@ -538,9 +538,9 @@ sub init_all_charts {
 
 sub init_all_menustyles    {
   return [
-    { id => 'old', title => $::locale->text('Old (on the side)') },
-    { id => 'v3',  title => $::locale->text('Top (CSS)') },
-    { id => 'neu', title => $::locale->text('Top (Javascript)') },
+    { id => 'old',      title => $::locale->text('Old (on the side)') },
+    { id => 'v3',       title => $::locale->text('Top (CSS)') },
+    { id => 'neu',      title => $::locale->text('Top (Javascript)') },
     { id => 'finance5', title => $::locale->text('Finance5 (top menu)') },
   ];
 }
