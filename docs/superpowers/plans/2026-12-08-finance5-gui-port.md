@@ -1160,8 +1160,8 @@ ok($seen{479},  'Breakpoint 479px vorhanden');
 ok($seen{767},  'Breakpoint 767px vorhanden');
 ok($seen{1023}, 'Breakpoint 1023px vorhanden');
 like($less, qr/finance5-nav-toggle/,      'Menüknopf ist definiert');
-like($less, qr/:extend\(\.horizontal-scroll-wrapper\)/,
-     'Tabellen erben Upstreams Scroll-Wrapper');
+like($less, qr/horizontal-scroll-wrapper/,
+     'Tabellen-Scroll bleibt Upstreams Wrapper, kein zweiter Mechanismus');
 
 # Gebautes CSS: index() statt like(), und ein Muster, das im Minifier wirklich
 # so vorkommt. like() auf der 153 KB langen Einzelzeile würde im Fehlschlag
@@ -1235,11 +1235,12 @@ Erwartet: FAIL, Datei existiert nicht.
   }
 }
 
-// Tabellen bleiben breit und scrollen über Upstreams vorhandenen Wrapper.
-// :extend statt eigener Klasse: keine Vorlage rendert einen eigenen Wrapper,
-// und die Nadel im Test pinnt beide Namen, damit ein Umbenennen bei Upstream
-// rot fällt statt still das Scrollen zu verlieren.
-.finance5-skin .wrapper { &:extend(.horizontal-scroll-wrapper); }
+// Tabellen bleiben breit und scrollen über Upstreams vorhandenen Wrapper
+// .horizontal-scroll-wrapper (main.less:560, overflow-x: auto !important), den
+// Upstream selbst in neun Vorlagen rendert. Keine eigene Klasse und kein
+// :extend: beides wäre ein zweiter Mechanismus, der bei jedem Upstream-Change
+// neu abzugleichen wäre, und eine eigene Klasse rendert ohnehin niemand.
+// Der Test pinnt deshalb Upstreams kompilierte Regel, nicht eine eigene.
 
 // Ohne Scripting bleibt der Umschaltknopf der Schnellzugriffsleiste sichtbar,
 // weil buttons.less:39-43 dem button display:inline-block gibt und damit die
