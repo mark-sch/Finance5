@@ -153,9 +153,14 @@ es in `upstream/master` nicht gibt.
 
 ## Verifikation
 
+Menü- und Layout-Änderungen wirken auf dieser Maschine erst nach einem Neustart der
+FCGI-Worker: `%SL::Menu::menu_cache` hängt am Prozess. Nach jedem Deploy mit geänderten
+`menus/`- oder `SL/Layout/`-Dateien also Worker neu starten, bevor man ein Ergebnis
+beurteilt.
+
 Die Testsuite läuft vollständig. Gemessen am 2026-12-08 auf diesem Rechner:
 `PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl` → `Result: PASS`,
-`Files=121, Tests=44700`, rund 6,5 Minuten (`t/000setup_database.t` läuft vorher und zählt
+`Files=122, Tests=44709`, rund 6,5 Minuten (`t/000setup_database.t` läuft vorher und zählt
 in `Files` nicht mit). Die Zahlen wachsen mit jeder neuen Testdatei; `Files=118,
 Tests=44659` war der Stand vor den drei Tests aus dem GUI-Plan. Es gibt **keine
 vorbestehenden Fehlschläge**, gegen die ein Task verstoßen könnte.

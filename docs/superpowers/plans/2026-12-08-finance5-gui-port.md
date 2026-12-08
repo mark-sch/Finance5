@@ -788,6 +788,30 @@ git commit -m "Menü: Navigationsebenen des Finance5-Legacy-Zweigs überlagern"
 ```
 In den Commit-Text die Zahlen-Tabelle aus Schritt 1 aufnehmen.
 
+### Nachtrag aus dem Einbau (2026-12-08, Commit `6d98db7f9`)
+
+Vier Stellen des Tasks waren beim Schreiben falsch und sind jetzt berichtigt, damit
+spätere Tasks nicht davon ausgehen:
+
+1. Es fehlten **sieben** Schnellzugriffs-IDs, nicht sechs: zusätzlich `warehouse_report`.
+2. Das Präfix `finance5_` gilt nur für Knoten, die der Vertrag nicht namentlich
+   vorgibt. Die sieben Vertrags-IDs aus `SL/Layout/Finance5.pm` tragen ihren Namen
+   unverändert; die Präfixregel oben ist entsprechend zu lesen.
+3. Der Test im Brief war so nicht lauffähig: `SL::Menu->new` ohne Domäne ergibt ein
+   leeres Menü, und `!$ids{develop}{visible}` ist unerfüllbar, weil
+   `t/000setup_database.t:194-195` der Testbenutzerin jedes Recht vergibt. Der
+   committete Test baut das Menü mit Domäne und simuliert fehlende Rechte.
+4. Das Beispiel `[Warehouse--Stock] → Warehouse/stock` war falsch: legacy nutzt
+   `Inventory/stock`, und der Knoten existiert bereits. Nicht umgesetzt.
+
+Betrieblicher Befund, der für jede Auslieferung gilt: `%SL::Menu::menu_cache` hängt am
+FCGI-Prozess. Nach einem Deploy mit geänderten Menüdateien müssen die Worker neu
+gestartet werden, sonst bleibt das alte Menü sichtbar.
+
+Offen für Task 4: sieben der neun Kachel-Ziele wiederholen Upstream-Routen unter
+Vertrags-IDs. Saubere Auflösung dort: Kacheln auf die bestehenden Upstream-IDs zeigen
+lassen und die dann toten Vertragsknoten aus `menus/user/70-finance5.yaml` streichen.
+
 ---
 
 ## Task 4: Schnellzugriffsleiste
