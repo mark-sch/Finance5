@@ -283,7 +283,7 @@ git commit -m "Design40: Finance5-Theme über die LESS-Hooks einbinden"
 #!/usr/bin/perl
 use strict;
 use utf8;
-use Test::More tests => 4;
+use Test::More tests => 6;
 
 use lib 't';
 use Support::TestSetup;
@@ -301,11 +301,25 @@ my $layout = SL::Layout::Dispatcher->new(style => 'finance5');
 isa_ok($layout, 'SL::Layout::Finance5');
 isa_ok($layout, 'SL::Layout::V3', 'erbt von der design40-Kette');
 
-can_ok($layout, qw(quickbar_nodes static_stylesheets));
+can_ok($layout, qw(quickbar_nodes skin_open skin_close));
 
-is_deeply([ $layout->static_stylesheets ], [ 'finance5.css' ],
-  'eigenes Stylesheet wird nachgeladen');
+is_deeply([ $layout->quickbar_nodes ],
+          [ qw(master_data_add_customer part_list warehouse_report
+               ar_add_quotation sales_order_list invoice_list gl_list
+               balance_sheet_report follow_up_list) ],
+  'neun Schnellzugriffs-IDs, wie Task 3 und Task 4 sie brauchen');
+
+like($layout->skin_open,  qr{<div class="finance5-skin">},
+  'Hautklasse wird als Wrapper geöffnet');
+like($layout->skin_close, qr{</div>\s*\z},
+  'Wrapper wird wieder geschlossen');
 ```
+
+Bewusst **kein** `static_stylesheets`-Test auf `finance5.css`: nachgeprüft über
+`SL/Layout/Base.pm:149-152` löst `_find_stylesheet` nur Dateien unter
+`public/<stylesheet-Verzeichnis>/` auf, und eine `finance5.css` gibt es nicht —
+das Theme liegt im gebauten `style.css`, den Upstream ohnehin lädt. Eine Meldung
+dieser Datei wäre ein toter Verweis und ein Test, der nichts behauptet.
 
 - [ ] **Step 2: Scheitern bestätigen**
 
@@ -371,9 +385,22 @@ sub quickbar_nodes {
   return @QUICKBAR_IDS;
 }
 
-sub static_stylesheets {
+# Die Hautklasse kommt auf einen eigenen Wrapper, nicht auf <body>:
+# SL/Form.pm:484 schreibt das <body>-Element hart, und diese Upstream-Datei
+# wollen wir für das Design nicht anfassen. pre_content wird zuerst
+# ausgegeben, post_content zuletzt (SL/Form.pm:490-491 und footer), der
+# Wrapper umschliesst also alles.
+sub skin_open  { return '<div class="finance5-skin">' }
+sub skin_close { return "</div>\n" }
+
+sub pre_content {
   my ($self) = @_;
-  return ($self->SUPER::static_stylesheets, 'finance5.css');
+  return $self->skin_open . $self->SUPER::pre_content;
+}
+
+sub post_content {
+  my ($self) = @_;
+  return $self->SUPER::post_content . $self->skin_close;
 }
 
 1;
@@ -395,9 +422,11 @@ und ergänzt das Finance5-Theme sowie die Schnellzugriffsleiste. Der Stil wird
 =cut
 ```
 
-- [ ] **Step 5: Stylesheet-Datei anlegen, damit der Test nicht auf Ladeprüfung läuft**
+- [ ] **Step 5: Wrapper-Regeln als LESS-Partial anlegen**
 
-`public/css/design40/less/finance5/finance5.less` mit einem Platzhalter-freien Inhalt, der die Hautklasse trägt; Einbindung in `custom.less` direkt hinter dem Theme-Import:
+`public/css/design40/less/finance5/finance5.less` trägt die Regeln, die den
+Rahmen der alten Oberfläche betreffen; Einbindung in `custom.less` direkt hinter
+dem Theme-Import:
 
 ```less
 // Rahmen der alten Oberfläche: Inhaltsbreite und Kopfzeilenabstand.
@@ -411,7 +440,12 @@ und in `custom.less`:
 ```less
 @import 'finance5/finance5.less';
 ```
-CSS neu bauen wie in Task 1 Schritt 5.
+
+CSS neu bauen wie in Task 1 Schritt 5, und — das ist die Regel aus
+`finance5/README.md` — den Nachweis im gebauten Stand **direkt hier** erweitern,
+sonst ist der Schritt nicht abgeschlossen: in `t/css/finance5_theme.t` eine
+weitere Nadel für `.finance5-skin #content{padding-top:.6em}` aufnehmen, mit
+`index()` wie bei den anderen beiden. Erst danach `style.css` committen.
 
 - [ ] **Step 6: Test besteht**
 
