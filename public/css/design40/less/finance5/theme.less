@@ -6,6 +6,9 @@
   .mx-thead-th { background-color: @f5-primary-dark; }
   a            { color: @f5-primary; }
 
-  #content,
-  .mx-content { max-width: @f5-content-max-width; }
+  // Nur #content — das in Task 5 geprüfte Markup (SL/Layout/Content.pm:7).
+  // Ein zweiter Selektor .mx-content war hier mit aufgenommen worden, wird von
+  // niemandem gerendert und ist deshalb weg; t/css/finance5_responsive.t hält
+  // beide Dateien nach.
+  #content { max-width: @f5-content-max-width; }
 }

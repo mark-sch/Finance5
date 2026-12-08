@@ -1,0 +1,203 @@
+// Responsiver Rahmen für die Finance5-Oberfläche: Kopf, Menü,
+// Schnellzugriffsleiste und Masken. Die Stufen sind die vier Breiten, die
+// Upstream in responsive.less selbst benutzt (479, 767, 1023, 1110 — Zeilen 9,
+// 16, 66, 117); eine fünfte Stufe kommt nicht hinzu. 1110px trägt hier keine
+// Regel, weil nichts an dieser Breite umschlägt — gemessen: Menüstreifen
+// 1303px (eine Reihe erst ab ~1330px), Aktionsleiste übersteht ab unter ~597px,
+// Maskenspalten ab unter 767px. Upstreams eigener 1110er-Block in
+// responsive.less:117 ist ebenfalls leer.
+//
+// Nachgeprüfte Selektoren — alle gerendert:
+//   #content       SL/Layout/Content.pm:7 (kein Template, aber Teil der Antwort)
+//   #menuv3        templates/design40_webpages/menu/menuv3.html:4
+//   .wrapper .col  main.less:519 (float: left) — das echte Zweispalten-Mittel
+//                  der Masken, 155 Treffer in templates/design40_webpages/,
+//                  u.a. gl/search.html:80,98,122,137 und contact/form.html:173
+//   .layout-headline, .layout-actionbar  SL/Layout/ActionBar.pm, scaffolding.less:84
+// Verworfen, weil niemand sie rendert: .mx-form, .mx-field-group, .mx-content
+// (grep -rn über templates/design40_webpages/ liefert für alle drei null Treffer;
+// .mx-content steht sonst nur in den Finance5-Dateien selbst).
+
+// ---------------------------------------------------------------------------
+// Breite Fenster (Grundzustand)
+// ---------------------------------------------------------------------------
+.finance5-skin {
+  // Auf dem breiten Bild ist das Menü ein waagerechter Streifen; ein Knopf,
+  // der nichts umschaltet, wird nicht gezeigt.
+  .finance5-nav-toggle { display: none; }
+
+  // Tastaturfokus für die beiden Umschaltknöpfe. Upstream nimmt Eingabefeldern
+  // die Outline (forms.less:75) und zeigt Fokus bei Knöpfen über Grün
+  // (buttons.less:120ff: button[type=button]:focus). Ein Knopf im
+  // Navigationsblau würde beim Tabbern also grün aufleuchten. Eigene Anzeige:
+  // dunkelblauer Grund mit Kontur in Navigationsblau — die Kontur liegt mit
+  // zwei Abstand auf dem hellen Seitenhintergrund und ist dort zu sehen.
+  .finance5-nav-toggle:focus,
+  .finance5-quickbar-toggle:focus {
+    outline: 2px solid @f5-primary;
+    outline-offset: 2px;
+    background-color: @f5-primary-dark;
+    color: #fff;
+  }
+
+  // Die Aktionsleiste neben der Überschrift ließ den Rahmen überstehen:
+  // gemessen dokumentbreit 597px bei 500px Fenster. Upstream verbietet ihr das
+  // Schrumpfen (scaffolding.less:84 flex-shrink: 0) und hält sie auf 33px Höhe
+  // (Zeile 89), umbrechende Knöpfe würden also abgeschnitten. Hier darf sie
+  // schrumpfen und wachsen; auf breiten Bildern ändert das nichts.
+  .layout-headline > h1,
+  .layout-headline .layout-actionbar { min-width: 0; }
+
+  .layout-actionbar {
+    flex-shrink: 1;
+    height: auto;
+    overflow: hidden;
+  }
+
+  // Die Kachelliste. Upstream setzt für ul weder list-style noch padding
+  // (gemessen: list-style disc, padding-left 19.6px), und ohne Zeile wäre die
+  // Leiste eine senkrechte Liste.
+  //
+  // Alle Regeln hängen am Zustand-Attribut von Task 4: zusammengeklappt ist
+  // der Wert "true", und dann greift keine dieser Anweisungen — sonst gewänne
+  // eine Autor-Anweisung gegen die UA-Regel [hidden]{display:none}, mit der
+  // das Skript die Liste verbirgt.
+  .finance5-quickbar[data-f5-quickbar-collapsed="false"] ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3em;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .finance5-quickbar[data-f5-quickbar-collapsed="false"] ul > li > a {
+    display: block;
+    padding: .2em .5em;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Unterhalb von Tablet-Querformat
+// ---------------------------------------------------------------------------
+@media screen and (max-width: 1023px) {
+  // Ab hier reicht der Platz nicht mehr für eine Zeile von neun Kacheln.
+  // Raster statt umbrechender Reihe: gleiche Spaltenbreiten, keine gezackte
+  // letzte Reihe.
+  .finance5-skin {
+    .finance5-quickbar[data-f5-quickbar-collapsed="false"] ul {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(12em, 1fr));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Handheld quer bis Tablet hoch
+// ---------------------------------------------------------------------------
+@media screen and (max-width: 767px) {
+  .finance5-skin {
+    // Menü wird Überzug, umgeschlagen durch .finance5-nav-toggle.
+    .finance5-nav-toggle {
+      display: inline-block;
+      background: @f5-primary;
+      color: #fff;
+      border: 0;
+      padding: .4em .8em;
+    }
+
+    // Der Knopf kommt mit hidden aus SL/Layout/Finance5.pm: ohne Skript
+    // schaltete er nichts. buttons.less:39-43 gibt jedem button
+    // display:inline-block und schlägt damit die UA-Regel für [hidden] — diese
+    // Autor-Regel stellt hidden wieder her.
+    .finance5-nav-toggle[hidden] { display: none; }
+
+    // Der Streifen aus dreizehn Knoten braucht 1303px für eine Reihe; auf
+    // diesem Bild wären das vier Reihen und seitliches Überstehen. Also
+    // senkrecht gestapelt, alle Ebenen sichtbar — auf einem Gerät ohne Maus
+    // wäre ein Überfahren kein Angebot, und ein Aufklappen-Knopf in der
+    // Menüvorlage wäre ein Eingriff in Upstreams markup.
+    #menuv3 ul {
+      position: static;
+      top: auto;
+      left: auto;
+      display: block;
+      float: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    // Die Knoten der alten Oberfläche sind lang ("Rechnungen, Gutschriften &
+    // Debitorenbuchungen"); menu.less:63 hält sie mit white-space: nowrap auf
+    // einer Zeile. Ohne diese Lösung gemessen: Menü 504px und Seite seitlich
+    // scrollbar bei 400px Viewport.
+    #menuv3 li {
+      height: auto;
+      white-space: normal;
+    }
+
+    // Nur mit Skript wird der Stapel zum Überzug, den der Knopf öffnet und
+    // schließt. Ohne Skript bleibt das Menü in Fluss und damit erreichbar.
+    &[data-f5-nav-collapsed="true"] #menuv3 { display: none; }
+
+    &[data-f5-nav-collapsed="false"] #menuv3 {
+      position: absolute;
+      left: 0;
+      right: 0;
+      width: auto;
+      max-height: 70vh;
+      overflow-y: auto;
+      background-color: @f5-primary;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .4);
+    }
+
+    // Masken einspaltig: .col ist das Mittel, mit dem design40 Feldgruppen
+    // nebeneinander stellt. Drei Upstream-Regeln halten sie seitlich, zwei
+    // davon über eine ID; ohne #content in diesem Selektor verliert die Regel
+    // gegen sie — gemessen bei 600px: float blieb left, vier Gruppen standen in
+    // zwei Reihen statt in vier.
+    //   body #content .wrapper > .col { float: left }  scaffolding.less:142
+    //   div.list.col { float: left }                   lists.less:112  (gl/search.html:80,98,122,137)
+    //   .wrapper .col { float: left }                  main.less:519
+    // Die Breiten aus wi-* (bis 576px) fallen mit: gestapelt braucht die Gruppe
+    // den ganzen Platz, den #content ihr lässt.
+    #content .wrapper .col { float: none; width: auto; }
+
+    .finance5-quickbar[data-f5-quickbar-collapsed="false"] ul {
+      grid-template-columns: repeat(auto-fit, minmax(9em, 1fr));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Handheld hoch
+// ---------------------------------------------------------------------------
+@media screen and (max-width: 479px) {
+  .finance5-skin {
+    .finance5-quickbar[data-f5-quickbar-collapsed="false"] ul {
+      grid-template-columns: 1fr;
+    }
+
+    // Kopfzeile und Überschrift weichen auf dieser Breite voll aus: die
+    // Aktionsleiste bekommt keinen Rest mehr neben der Überschrift.
+    .layout-headline { display: block; }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tabellen
+// ---------------------------------------------------------------------------
+// Tabellen bleiben inhaltlich breit; der Container scrollt. Upstream bietet
+// dafür bereits .horizontal-scroll-wrapper (main.less:560), das Upstream in 14
+// Stellen neun Vorlagen nutzt (report_generator/html_report.html:14,
+// csv_import/form.html:239, invoice/tabs/basic_data.html, ...).
+// Die Finance5-Klasse wird an dieselbe Regel gehängt, nicht daneben gesetzt:
+// ein zweiter overflow-x wäre ein zweiter Mechanismus, der bei einem
+// Upstream-Change auseinanderläuft.
+.finance5-skin .finance5-table-scroll:extend(.horizontal-scroll-wrapper) { }
+
+// Der Umschaltknopf der Schnellzugriffsleiste kommt — wie der Menüknopf — mit
+// hidden aus templates/design40_webpages/menu/finance5_quickbar.html, und
+// buttons.less:39-43 hielt ihn bislang sichtbar (von Task 4 als bekannt
+// übergeben). Diese Regel stellt hidden ohne Skript durch.
+.finance5-skin .finance5-quickbar-toggle[hidden] { display: none; }

@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 use strict;
 use utf8;
-use Test::More tests => 18;
+use Test::More tests => 22;
 
 use lib 't';
 use Support::TestSetup;
@@ -130,3 +130,28 @@ like($quickbar, qr{>\Q$text\E</a>},
      "der Text der Buchungsjournal-Kachel kommt aus dem Menü");
 like($quickbar, qr{href="\Q$href\E"},
      'die Adresse der Buchungsjournal-Kachel kommt aus dem Menü');
+
+# --- Menüknopf und sein Skript (Task 5) -------------------------------------
+#
+# Der Knopf sitzt unmittelbar im Wrapper, also vor Kopfzeile und Menü. Diese
+# Folge ist kein Schmuck: public/js/kivi.Finance5Nav.js schreibt den
+# Zustandsmarker auf den Wrapper, und responsive.less blendet das Menü unter
+# 767px damit ein und aus. Ein Knopf nach dem Menü fände nichts vor.
+like($pre,
+     qr{<button\b[^>]*class="finance5-nav-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="menuv3"},
+  'der Menüknopf ist ein Button mit verborgenem Zustand und Aria-Angabe');
+
+# Wie bei der Leiste (Task 4): ohne Skript schaltete der Knopf nichts. Sein
+# hidden nimmt ihn aus dem Bild, und die Regel dafür ist in finance5/
+# responsive.less — buttons.less:39-43 allein täte das nicht.
+my ($nav_knopf) = $pre =~ m{(<button[^>]*class="finance5-nav-toggle"[^>]*>)};
+ok(defined $nav_knopf && $nav_knopf =~ /\bhidden\b/,
+  'der Menüknopf kommt verborgen aus der Antwort, weil ohne Skript niemand schaltet');
+
+my $knopf_position = index($pre, 'finance5-nav-toggle');
+my $menue_position = index($pre, 'id="menuv3"');
+ok($knopf_position >= 0 && $menue_position > $knopf_position,
+   'das Menü folgt im Dokument auf den Knopf');
+
+ok((grep { m{kivi\.Finance5Nav\.js$} } $layout->javascripts),
+   'kivi.Finance5Nav.js hängt in der Skriptliste der Seite');
