@@ -25,7 +25,7 @@ my @mappings = (
   [ 'HUR', qr{^(?:h(?:our)?|std(?:unde)?)$}i ],
   [ 'DAY', qr{^(?:day|tag)$}i ],
   [ 'WEE', qr{^(?:week|woche)$}i ],
-  [ 'MON', qr{^mon(?:th|at|atlich)?$}i ],
+  [ 'MON', qr{^mon(?:\.|th|at(?:\(e\))?|atlich)$}i ],
   [ 'QAN', qr{^quart(?:er|al|alsweise)?$}i ],
   [ 'ANN', qr{^(?:yearly|annually|jährlich|Jahr)?$}i ],
 
@@ -39,6 +39,10 @@ my @mappings = (
   [ 'MLT', qr{^(?:ml|milli *liter|milli *litre)$}i ],
   [ 'LTR', qr{^(?:l|liter|litre)$}i ],
 
+  # electrical power and energy
+  [ 'KWH', qr{^(?:kwh|kilo *watt *stunde?|kilowatt *hour)$}i ],
+  [ 'KWT', qr{^(?:kw|kilo *watt|kw *p|kw-peak|kilowatt *peak|kilowatt-?spitze)$}i ],
+
   # digital information
   [ 'C37', qr{^(?:kbit|kilobit?)$}i ],
   [ 'D36', qr{^(?:mbit|megabit?)$}i ],
@@ -49,6 +53,9 @@ my @mappings = (
   [ 'E34', qr{^(?:gb|gigabyte)$}i ],
   [ 'E35', qr{^(?:tb|terabyte)$}i ],
   [ 'E36', qr{^(?:pb|petabyte)$}i ],
+
+  # generic unit used for lump-sum and service positions
+  [ 'C62', qr{^x$}i ],
 
   # service unit
   [ 'E48', qr{^(?:arbeits-?einheit|arbeits-?wert|ae|aw)$}i ],
