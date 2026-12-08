@@ -452,7 +452,7 @@ weitere Nadel für `.finance5-skin #content{padding-top:.6em}` aufnehmen, mit
 ```bash
 perl -I. -Imodules/override t/layout/finance5_dispatcher.t
 ```
-Erwartet: `1..4`, vier `ok`.
+Erwartet: `1..6`, sechs `ok`.
 
 - [ ] **Step 7: Compile-, Struktur- und Sichtbarkeitstest**
 
@@ -483,6 +483,104 @@ git add SL/Layout/Finance5.pm SL/Layout/Dispatcher.pm \
         t/layout/finance5_dispatcher.t public/css/design40
 git commit -m "Layout: dünne Finance5-Klasse auf design40-Kette registrieren"
 ```
+---
+
+## Task 2b: Den neuen Menüstil wählbar machen
+
+Von Task 2 beim Einbau gefunden und zu Recht nicht allein entschieden: der Stil
+`finance5` ist registriert, aber nirgends auswählbar. `SL/Controller/Admin.pm:539`
+und `templates/design40_webpages/am/config.html:121-123` bieten die Liste
+`old` / `v3` / `neu` hart an. Ohne diese Lücke zu schließen, bleibt die gesamte
+Portierung für jeden Benutzer unsichtbar — egal wie viel LESS und Layout gebaut
+wird.
+
+Der Task ist bewusst abgetrennt, weil er zwei Upstream-Dateien berührt und dafür
+eine eigene Begründung im Commit braucht.
+
+**Files:**
+- Modify: `SL/Controller/Admin.pm` (Menüstil-Auswahl)
+- Modify: `templates/design40_webpages/am/config.html` (Auswahlliste im Masken-Template)
+- Create: `t/controllers/finance5_menustyle_choice.t`
+
+**Interfaces:**
+- Consumes: `SL::Layout::Finance5` (Task 2), registriert in `SL/Layout/Dispatcher.pm`.
+- Produces: den benutzbaren Wert `menustyle = finance5`, mit dem Task 4 und Task 7 die Oberfläche überhaupt ansehen können.
+
+- [ ] **Step 1: Fehlenden Test anlegen**
+
+`t/controllers/finance5_menustyle_choice.t`:
+
+```perl
+#!/usr/bin/perl
+use strict;
+use utf8;
+use FindBin;
+use File::Spec;
+use Test::More tests => 2;
+
+my $root = File::Spec->catdir($FindBin::Bin, File::Spec->updir, File::Spec->updir);
+
+sub slurp {
+  my ($p) = @_;
+  return undef unless -f $p;
+  open my $fh, '<:encoding(utf8)', $p or die "$p: $!";
+  local $/;
+  return <$fh>;
+}
+
+my $admin = slurp(File::Spec->catfile($root, 'SL', 'Controller', 'Admin.pm'));
+my $page  = slurp(File::Spec->catfile($root, 'templates', 'design40_webpages',
+                                      'am', 'config.html'));
+
+like($admin, qr{'finance5'}, 'Admin.pm bietet finance5 als Menüstil an');
+like($page,  qr{finance5},   'Die Benutzermaske zeigt finance5 in der Auswahl');
+```
+
+- [ ] **Step 2: Scheitern bestätigen**
+
+```bash
+PERL5LIB="$HOME/perl5/lib/perl5" perl -I. t/controllers/finance5_menustyle_choice.t
+```
+Erwartet: beide Prüfungen FAIL, `finance5` kommt in keiner der beiden Dateien vor.
+
+- [ ] **Step 3: Auswahl ergänzen**
+
+In `SL/Controller/Admin.pm` die Menüstil-Liste um `finance5` erweitern, in
+`templates/design40_webpages/am/config.html` den passenden Eintrag der Auswahlliste
+hinzufügen. Beide Stellen vorher ansehen und die vorhandene Schreibweise exakt
+übernehmen — die Liste liegt in beiden Dateien, und nur eine von beiden zu ändern
+ergibt eine Auswahl, die beim Speichern wieder fällt:
+
+```bash
+sed -n '535,545p' SL/Controller/Admin.pm
+sed -n '115,130p' templates/design40_webpages/am/config.html
+```
+
+Der Beschriftungstext kommt wie bei den anderen Stilen über die Locale, nicht als
+hartes deutsches Wort in die Template-Datei.
+
+- [ ] **Step 4: Test besteht**
+
+```bash
+PERL5LIB="$HOME/perl5/lib/perl5" perl -I. t/controllers/finance5_menustyle_choice.t
+```
+Erwartet: `1..2`, zwei `ok`.
+
+- [ ] **Step 5: Umschalten und sehen**
+
+Im Administrationsbereich den eigenen Menüstil auf `finance5` stellen, ab- und
+wieder anmelden. Erwartet: die Seite trägt den Wrapper `finance5-skin` und sieht
+nach Finance5 aus, nicht nach design40. Zurück mit demselben Weg auf `v3` — dieser
+Schritt ist auch die erste gemeinsame Bewährung von Task 1 und Task 2.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add SL/Controller/Admin.pm templates/design40_webpages/am/config.html \
+        t/controllers/finance5_menustyle_choice.t
+git commit -m "Menüstil finance5 in der Benutzerverwaltung wählbar machen"
+```
+
 ---
 
 ## Task 3: Menüabgleich statt Menüübersetzung
@@ -896,7 +994,7 @@ Grundlage, nachgeprüft: `SL::Layout::V3.pm:13-27` liefert die Liste der Unter-L
 ```bash
 perl -I. -Imodules/override t/layout/finance5_quickbar.t
 ```
-Erwartet: `1..4`, vier `ok`.
+Erwartet: `1..5`, fünf `ok`.
 
 - [ ] **Step 8: Manuell prüfen, inklusive Tastatur**
 
