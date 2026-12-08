@@ -75,7 +75,12 @@
   </tr>
   <tr>
     <th>[% LxERP.t8("Setup Menu") %]</th>
-    <td>[% L.select_tag("user.config_values.menustyle", SELF.all_menustyles, title_key="title", default=props.menustyle, class="wi-normal") %]</td>
+    <td>
+      [% L.select_tag("user.config_values.menustyle", SELF.all_menustyles, title_key="title", default=props.menustyle, class="wi-normal") %]
+      <div class="description">
+        [%- LxERP.t8('Finance5 needs the stylesheet "design40.css"; without it the layout chain renders without the Finance5 theme.') %]
+      </div>
+    </td>
   </tr>
   <tr>
     <th>[% LxERP.t8("Mandatory Departments") %]</th>

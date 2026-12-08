@@ -3,7 +3,7 @@ use strict;
 use utf8;
 use FindBin;
 use File::Spec;
-use Test::More tests => 6;
+use Test::More tests => 8;
 
 my $root = File::Spec->catdir($FindBin::Bin, File::Spec->updir, File::Spec->updir);
 
@@ -50,8 +50,25 @@ like($finance5_option // '', qr{\$T8},
      'die Beschriftung von finance5 läuft über die Locale');
 
 # Nachgeprüfte Abgrenzung: die dritte Maske bezieht ihre Auswahl aus
-# all_menustyles und braucht deshalb keine eigene Ergänzung.
+# all_menustyles und braucht deshalb keine eigene Optionsliste — den Hinweis
+# unter dem Feld aber sehr wohl, denn ein Administrator sieht die
+# Benutzereinstellungen nie.
 my $user_mask = slurp(File::Spec->catfile($root, 'templates', 'design40_webpages',
                                           'admin', 'edit_user.html'));
 like($user_mask // '', qr{all_menustyles},
      'die Admin-Benutzermaske folgt derselben Datenquelle');
+
+# Dieselbe Bindung gilt für die Admin-Maske: ein Administrator kann
+# menustyle = finance5 auch gegen ein anderes Stylesheet speichern, ohne je die
+# Benutzereinstellungen zu sehen. Der Hinweis muss deshalb dort ebenfalls
+# stehen, und zwar unter dem Feld.
+my ($user_mask_row) = $user_mask =~ m{<th>\[% LxERP\.t8\("Setup Menu"\)[^\n]*</th>(.*?)</tr>}s;
+like($user_mask_row // '', qr{design40\.css},
+     'auch die Admin-Maske warnt unter dem Menüstil');
+
+# Gemeinsame msgid, nicht zwei fast gleiche Texte: nur so übersetzt eine
+# Locale-Zeile beide Masken, und nur so fällt eine Umformulierung in beiden
+# Sprachdateien gleichzeitig auf.
+my ($page_hint) = ($page_row     // '') =~ m{'([^']*design40\.css[^']*)'};
+my ($user_hint) = ($user_mask_row // '') =~ m{'([^']*design40\.css[^']*)'};
+is($user_hint, $page_hint, 'beide Masken nutzen dieselbe msgid für den Hinweis');
