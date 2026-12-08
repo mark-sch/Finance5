@@ -1,5 +1,9 @@
-// Rahmen der alten Oberfläche: Inhaltsbreite und Kopfzeilenabstand.
+// Rahmen der alten Oberfläche: Kopfzeile in Navigationsblau und
+// Inhaltsabstand. Nachgeprüfte Selektorform: die Markup-Ausgabe ist
+// <div id="frame-header"> (templates/design40_webpages/menu/header.html:5),
+// und Upstream styelt sie über die ID (scaffolding.less:57,
+// menu_frame_header.less:24). Ein Selektor .frame-header griff ins Leere.
 .finance5-skin {
   #content { padding-top: .6em; }
-  .frame-header { background-color: @f5-primary; }
+  #frame-header { background-color: @f5-primary; }
 }

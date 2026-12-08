@@ -26,7 +26,7 @@ sub quickbar_nodes {
 # Die Hautklasse kommt auf einen eigenen Wrapper, nicht auf <body>:
 # SL/Form.pm:484 schreibt das <body>-Element hart, und diese Upstream-Datei
 # wollen wir für das Design nicht anfassen. pre_content wird zuerst
-# ausgegeben, post_content zuletzt (SL/Form.pm:490-491 und footer), der
+# ausgegeben, post_content zuletzt (SL/Form.pm:487-488 und footer), der
 # Wrapper umschliesst also alles.
 sub skin_open  { return '<div class="finance5-skin">' }
 sub skin_close { return "</div>\n" }
