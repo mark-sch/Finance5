@@ -1,0 +1,1187 @@
+# Finance5-Oberfläche auf Kivitendo 4.1.1 — Umsetzungsplan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Die Navigationsebenen und das Erscheinungsbild der alten Finance5-Oberfläche (Stand 2013, Graft-Linie `f5/legacy-2018.4.80`) als Weiterentwicklung des Kivitendo-4.1.1-Designs `design40` wiederherstellen — responsiv, ohne eine zweite parallele Oberfläche.
+
+**Architecture:** Das Design wohnt als LESS-Paket in den von Upstream dafür vorgesehenen Hooks `custom.less` / `custom_less_variables.less`. Struktur und Verhalten, die reines CSS nicht leisten (Schnellzugriffsleiste, Menüumschaltung auf kleinen screens), kommen aus einer dünnen Layout-Unterklasse `SL::Layout::Finance5`, registriert über `modules/override/SL/Layout/Dispatcher.pm`, plus neuen Template-Dateien unter `templates/design40_webpages/`. Die Menüinhalte werden aus dem 2013er `menus/erp.ini` in die moderne YAML-Form überführt; die Schnellzugriffsleiste referenziert **Menü-Knoten-IDs**, keine hartgeschriebenen URLs.
+
+**Tech Stack:** Perl 5 (Modul-`@INC`-Override-Mechanismus), Template Toolkit, LESS → CSS (`lessc` + `less-plugin-clean-css`), Vanilla-JS (ES2017, `localStorage`), PostgreSQL-Test-DB für die Testsuite, `Test::More`.
+
+## Global Constraints
+
+- Arbeitsverzeichnis: `/home/mark/git/kivitendo-erp`, Zweig `master`. Upstream wird mit `git merge upstream/master` geholt, nie umgekehrt.
+- **Keine Upstream-Quelldatei wird für das Design umgeschrieben**, außer den zwei ausdrücklich dafür vorgesehenen Hooks `public/css/design40/less/custom.less` und `custom_less_variables.less`. Jede andere Änderung an einer Upstream-Datei braucht einen eigenen Commit mit Begründung.
+- Neue Dateien sind konfliktfrei und bevorzugt: `SL/Layout/Finance5.pm`, `SL/Layout/Finance5/*.pm`, `public/css/design40/less/finance5/*.less`, `templates/design40_webpages/menu/finance5_*.html`, `public/js/kivi.Finance5*.js`, `tests unter t/`.
+- Registrierung des neuen Menüstils erfolgt in `modules/override/SL/Layout/Dispatcher.pm` (Upstream-Mechanismus `unshift @INC, 'modules/override'`, belegt in `scripts/console:12`).
+- Breakpoints übernehmen, die Upstream schon benutzt: `479px`, `767px`, `1023px`, `1110px` (Quelle `public/css/design40/less/responsive.less:9,16,66,117`). Keine neuen, eigenen Breakpoints erfinden.
+- Kein neues JavaScript-Framework, kein jQuery für neuen Code, kein Bundler. Bestehendes jQuery bleibt unangetastet.
+- Bedienung ohne Maus gleichwertig: jede Umschalt-Steuerung braucht `aria-expanded`, Tastaturfokus und darf nicht nur auf `click` reagieren.
+- `templates/think5/` und `AGENTS.local.md` bleiben unversioniert (`templates/.gitignore`, `.git/info/exclude`). Vor jedem Push: `git grep -I -e "Think5" -e "DE[0-9]\{2\} [0-9]\{18,20\}" master -- templates users` muss leer sein.
+- Beschriftungen: die Menü-IDs und `name:`-Werte bleiben englisch wie bei Upstream; die deutsche Sprache kommt über die vorhandenen `locale/de/all`-Einträge. Keine deutschen Namen in die YAML schreiben.
+- Jeder Task endet mit grünen Tests und einem Commit. Testbefehl und erwartete Ausgabe stehen im Task.
+
+---
+
+## Task 0: Testbasis freischalten
+
+Ohne sie kann kein folgender Task verifiziert werden. Zwei Hindernisse sind bereits bekannt und belegt:
+`perl t/test.pl t/001compile.t` bricht mit `Can't locate Sys/CPU.pm` (dokumentiert in `doc/UPGRADE:384`), und `config/kivitendo.conf` hat im Abschnitt `[testing/database]` ein leeres `db`, die Testsuite braucht aber eine anlegbare Datenbank.
+
+**Files:**
+- Modify: `config/kivitendo.conf` (Abschnitt `[testing/database]`, Datei ist git-ignored — die Änderung wird in `AGENTS.md` festgehalten)
+- Modify: `AGENTS.md` (Abschnitt „Verifikation")
+
+**Interfaces:**
+- Produces: ein Startbefehl `perl t/test.pl <datei>`, der für alle folgenden Tasks funktioniert, und eine Referenzliste der vor diesem Plan bereits fehlgeschlagenen Tests.
+
+- [ ] **Step 1: Perl-Modulpaket installieren**
+
+```bash
+sudo dnf install -y perl-Sys-CPU || sudo apt-get install -y libsys-cpu-perl
+perl -MSys::CPU -e 'print "ok\n"'
+```
+Erwartet: `ok`. Scheitert die Paketierung auf diesem System, ist der Fallback das CPAN-Modul direkt:
+```bash
+cpan -T Sys::CPU && perl -MSys::CPU -e 'print "ok\n"'
+```
+
+- [ ] **Step 2: Testdatenbank konfigurieren**
+
+In `config/kivitendo.conf` im Abschnitt `[testing/database]` eintragen (Werte an die lokale Instanz anpassen, Host/Port stehen schon auf `localhost`/`5432`):
+
+```ini
+db                 = kivitendo_test
+user               = postgres
+superuser_user     = postgres
+template           = template1
+```
+
+- [ ] **Step 3: Test-DB anlegen lassen und Compile-Lauf prüfen**
+
+```bash
+cd /home/mark/git/kivitendo-erp
+perl t/test.pl t/000setup_database.t
+perl t/test.pl t/001compile.t
+```
+Erwartet: `t/000setup_database.t` erzeugt und befüllt `kivitendo_test`; `t/001compile.t` läuft durch. Erlaubtes Restergebnis: einzelne Compile-Fehler, die **vor** diesem Task schon bestanden — die Liste wird in Schritt 5 festgehalten, damit spätere Tasks nicht dagegen laufen.
+
+- [ ] **Step 4: Zwei fachnahe Testsuiten als Referenz durchlaufen**
+
+```bash
+perl t/test.pl t/db_helper/price_tax_calculator.t
+perl t/test.pl t/db_helper/zugferd_data.t
+```
+Erwartet: beide `Result: PASS`. Wird eine Suite rot, ist das vor weiterer Arbeit zu melden und zu klären, ob sie es vor Task 0 auch war.
+
+- [ ] **Step 5: Befund in `AGENTS.md` festschreiben**
+
+Den Abschnitt „Verifikation" in `AGENTS.md` um die konkret funktionierenden Befehle aus Schritt 3/4 und um die Liste eventuell vorbestehender Fehlschläge ergänzen. Formulierung so, dass ein späterer Agent sie unverändert ausführen kann.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add AGENTS.md
+git commit -m "AGENTS.md: Testbasis für node01 dokumentiert"
+```
+
+---
+
+## Task 1: Theme-Paket in die LESS-Hooks legen
+
+Der Finance5-Look wird ausschließlich über die beiden Upstream-Hooks eingebunden. `custom.less` und `custom_less_variables.less` sagen das ausdrücklich vor (`public/css/design40/less/custom_less_variables.less`: „Do not change variables and less stuff in the original source files, then you will be happy with your git work"), und `style.less` importiert beide vor `responsive.less` (Zeilen 30–38 und 148).
+
+**Files:**
+- Create: `public/css/design40/less/finance5/theme.less`
+- Create: `public/css/design40/less/finance5/README.md`
+- Modify: `public/css/design40/less/custom_less_variables.less` (am Dateiende)
+- Modify: `public/css/design40/less/custom.less` (am Dateiende)
+- Create: `t/css/finance5_theme.t`
+- Modify: `public/css/design40/style.css`, `public/css/design40/main.css` (generiert, committen wie Upstream)
+
+**Interfaces:**
+- Produces: die LESS-Variablen `@f5-primary`, `@f5-primary-dark`, `@f5-page-bg`, `@f5-nav-width`, `@f5-content-max-width`; alle folgenden Tasks referenzieren genau diese Namen.
+- Produces: den Marker-Klassenname `finance5-skin` am `<body>`-artigen Rahmen, mit dem Task 2 und Task 6 arbeiten.
+
+- [ ] **Step 1: Fehlenden Test anlegen**
+
+`t/css/finance5_theme.t`:
+
+```perl
+#!/usr/bin/perl
+use strict;
+use utf8;
+use Test::More tests => 5;
+
+my $less = 'public/css/design40/less';
+
+sub slurp { my ($p) = @_; open my $fh, '<:encoding(utf8)', $p or die "$p: $!"; local $/; <$fh> }
+
+my $custom = slurp("$less/custom.less");
+my $vars   = slurp("$less/custom_less_variables.less");
+
+like($custom, qr{@import\s+'finance5/theme\.less'},  'custom.less bindet das Finance5-Paket ein');
+like($vars,   qr{\@f5-primary\s*:},                   'Finance5-Variablen sind definiert');
+
+ok(-f "$less/finance5/theme.less", 'Theme-Datei existiert');
+
+my $built = slurp('public/css/design40/style.css');
+like($built, qr/finance5-skin/, 'generiertes CSS enthält den Skin-Marker');
+
+my $readme = slurp("$less/finance5/README.md");
+like($readme, qr/lessc/, 'Buildweg ist dokumentiert');
+```
+
+- [ ] **Step 2: Test laufen lassen und Scheitern sehen**
+
+```bash
+perl -I. t/css/finance5_theme.t
+```
+Erwartet: FAIL — `custom.less bindet das Finance5-Paket ein` und die Folgeprüfungen scheitern, `finance5/theme.less` existiert nicht.
+
+- [ ] **Step 3: Variablen und Theme anlegen**
+
+`public/css/design40/less/custom_less_variables.less`, ans Ende anhängen:
+
+```less
+// ---- Finance5 (Port des Erscheinungsbilds aus dem Legacy-Zweig) ----
+@f5-primary:       #1b3f77;   // Navigationsblau der alten Oberfläche
+@f5-primary-dark:  #122a51;
+@f5-page-bg:       #eef1f6;
+@f5-nav-width:     168px;
+@f5-content-max-width: 1238px; // alte Fensterbreite aus e745f1c.., bewusste Vorgabe
+```
+
+`public/css/design40/less/finance5/theme.less`:
+
+```less
+// Finance5-Farb- und Rahmen-Thema. Nutzt nur die @f5-*-Variablen aus
+// custom_less_variables.less, damit ein Farbumschlag eine Datei betrifft.
+.finance5-skin {
+  background-color: @f5-page-bg;
+
+  .mx-thead-th { background-color: @f5-primary-dark; }
+  a            { color: @f5-primary; }
+
+  #content,
+  .mx-content { max-width: @f5-content-max-width; }
+}
+```
+
+`public/css/design40/less/custom.less`, ans Ende anhängen:
+
+```less
+@import 'finance5/theme.less';
+```
+
+- [ ] **Step 4: Buildweg dokumentieren**
+
+`public/css/design40/less/finance5/README.md`:
+
+```markdown
+# Finance5-Theme
+
+Das Theme ergänzt design40 über die Upstream-Hooks `custom.less` und
+`custom_less_variables.less`. Eigene Regeln nur hier, nie in `menu.less`,
+`tables.less` oder `scaffolding.less`.
+
+Bauen (aus `public/css/design40/less/`, wie Upstream es in `READ_ME.md` beschreibt):
+
+    npx --yes lessc --clean-css style.less ../style.css
+    npx --yes lessc --clean-css main.less  ../main.css
+
+Beide generierten CSS-Dateien werden committet, weil Upstream sie ebenfalls
+gegeneriert ausliefert. `lessc` und `less-plugin-clean-css` kommen über npx,
+ein globales Installieren ist nicht nötig.
+```
+
+- [ ] **Step 5: CSS neu bauen**
+
+```bash
+cd public/css/design40/less
+npx --yes lessc --clean-css --clean-css=--advanced style.less ../style.css
+npx --yes lessc --clean-css --clean-css=--advanced main.less  ../main.css
+cd ../../..
+git diff --stat public/css/design40/
+```
+Erwartet: beide Dateien geändert, keine `lessc`-Fehlermeldung. Ist `main.less` in dieser Upstream-Fassung nicht vorhanden, nur `style.less` bauen und die Anweisung im README entsprechend kürzen — nicht raten, `ls public/css/design40/less/*.less` entscheidet.
+
+- [ ] **Step 6: Test besteht**
+
+```bash
+perl -I. t/css/finance5_theme.t
+```
+Erwartet: `1..5`, fünf `ok`, Exit-Code 0.
+
+- [ ] **Step 7: Hautseite im Browser prüfen**
+
+Anmeldungsmaske und Start frame aufrufen, DevTools: die Farbe von `@f5-primary` muss an den Kopfzeilen-Elementen sichtbar sein, und im gerenderten HTML darf sich gegenüber vorher nichts geändert haben (`git diff` zeigt keine Template-Änderung).
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add public/css/design40 t/css/finance5_theme.t
+git commit -m "Design40: Finance5-Theme über die LESS-Hooks einbinden"
+```
+
+---
+
+## Task 2: Dünne Layout-Klasse registrieren
+
+`design40` ist kein Layout, sondern ein Stylesheet: die Seitenstruktur kommt aus dem per Benutzer eingestellten `menustyle` (`SL/Dispatcher/AuthHandler/User.pm:48`), und `SL/Layout/V3.pm:20` ist die Kette, die `SL::Layout::CssMenu` benutzt — also genau das Markup, das `menuv3.html` erzeugt. Wir erben von `V3` und ersetzen nichts an Upstream.
+
+**Files:**
+- Create: `SL/Layout/Finance5.pm`
+- Create: `modules/override/SL/Layout/Dispatcher.pm`
+- Create: `t/layout/finance5_dispatcher.t`
+
+**Interfaces:**
+- Consumes: `@f5-*`-Variablen (Task 1), Hautklasse `finance5-skin` (Task 1).
+- Produces: Menüstilname `finance5`; die Methode `SL::Layout::Finance5->quickbar_nodes` (Liste von Menü-IDs, Task 4 und Task 5 bauen darauf); die Layout-Instanz liefert `static_javascripts` und `static_stylesheets` für die folgenden Tasks.
+
+- [ ] **Step 1: Fehlenden Test anlegen**
+
+`t/layout/finance5_dispatcher.t`:
+
+```perl
+#!/usr/bin/perl
+use strict;
+use utf8;
+use Test::More tests => 4;
+
+use lib 't';
+use Support::TestSetup;
+
+Support::TestSetup::login();
+
+BEGIN {
+  unshift @INC, 'modules/override';
+  push    @INC, '.';
+}
+
+require SL::Layout::Dispatcher;
+
+my $layout = SL::Layout::Dispatcher->new(style => 'finance5');
+isa_ok($layout, 'SL::Layout::Finance5');
+isa_ok($layout, 'SL::Layout::V3', 'erbt von der design40-Kette');
+
+can_ok($layout, qw(quickbar_nodes static_stylesheets));
+
+is_deeply([ $layout->static_stylesheets ], [ 'finance5.css' ],
+  'eigenes Stylesheet wird nachgeladen');
+```
+
+- [ ] **Step 2: Scheitern bestätigen**
+
+```bash
+perl -I. -Imodules/override t/layout/finance5_dispatcher.t
+```
+Erwartet: FAIL — `SL::Layout::Finance5` existiert nicht, der Dispatcher fällt auf `None` zurück.
+
+- [ ] **Step 3: Dispatcher-Override schreiben**
+
+`modules/override/SL/Layout/Dispatcher.pm` — vollständige Kopie von `SL/Layout/Dispatcher.pm` mit zwei eingefügten Zeilen (`use` und die `style`-Weiche). Der Grund für die Kopie statt eines Patches an Upstream: `modules/override` wird von Upstream selbst als Mechanismus benutzt (`scripts/console:12`), und die Datei ist mit ~30 Zeilen Code trivial nachziehbar.
+
+```perl
+package SL::Layout::Dispatcher;
+
+use strict;
+
+use SL::Layout::Admin;
+use SL::Layout::AdminLogin;
+use SL::Layout::Login;
+use SL::Layout::Classic;
+use SL::Layout::V3;
+use SL::Layout::Javascript;
+use SL::Layout::Material;
+use SL::Layout::MobileLogin;
+use SL::Layout::Finance5;
+
+sub new {
+  my ($class, %params) = @_;
+
+  return SL::Layout::Classic->new      if $params{style} eq 'old';
+  return SL::Layout::V3->new           if $params{style} eq 'v3';
+  return SL::Layout::Javascript->new   if $params{style} eq 'neu';
+  return SL::Layout::Finance5->new     if $params{style} eq 'finance5';
+  return SL::Layout::Admin->new        if $params{style} eq 'admin';
+  return SL::Layout::AdminLogin->new   if $params{style} eq 'admin_login';
+  return SL::Layout::Login->new        if $params{style} eq 'login';
+  return SL::Layout::Material->new     if $params{style} eq 'mobile';
+  return SL::Layout::MobileLogin->new  if $params{style} eq 'mobile_login';
+  return SL::Layout::None->new;
+}
+
+1;
+```
+
+Vor dem Schreiben die aktuelle Upstream-Fassung gegenprüfen und die Weichen unverändert übernehmen:
+```bash
+diff <(git show upstream/master:SL/Layout/Dispatcher.pm | grep -E "return SL::Layout") \
+     <(grep -E "return SL::Layout" modules/override/SL/Layout/Dispatcher.pm)
+```
+Erwartet nach dem Anpassen: nur die zusätzliche `finance5`-Zeile als Unterschied.
+
+- [ ] **Step 4: Layout-Klasse schreiben**
+
+`SL/Layout/Finance5.pm`:
+
+```perl
+package SL::Layout::Finance5;
+
+use strict;
+use parent qw(SL::Layout::V3);
+
+# Schnellzugriffsleiste: Menü-IDs, keine URLs. Die Auflösung besorgt
+# SL::Layout::Finance5::Quickbar über SL::Menu, damit Zugriffsrechte und
+# Routen immer die des Menüs sind.
+my @QUICKBAR_IDS = qw(
+  master_data_add_customer
+  part_list
+  warehouse_report
+  ar_add_quotation
+  sales_order_list
+  invoice_list
+  gl_list
+  balance_sheet_report
+  follow_up_list
+);
+
+sub quickbar_nodes {
+  my ($self) = @_;
+  return @QUICKBAR_IDS;
+}
+
+sub static_stylesheets {
+  my ($self) = @_;
+  return ($self->SUPER::static_stylesheets, 'finance5.css');
+}
+
+1;
+
+__END__
+
+=encoding utf8
+
+=head1 NAME
+
+SL::Layout::Finance5 - design40-Layout mit Finance5-Rahmen und Schnellzugriff
+
+=head1 DESCRIPTION
+
+Erbt die Seitenkette von L<SL::Layout::V3> (CssMenu, Top, ActionBar, Flash)
+und ergänzt das Finance5-Theme sowie die Schnellzugriffsleiste. Der Stil wird
+über den Benutzerwert C<menustyle = finance5> aktiv.
+
+=cut
+```
+
+- [ ] **Step 5: Stylesheet-Datei anlegen, damit der Test nicht auf Ladeprüfung läuft**
+
+`public/css/design40/less/finance5/finance5.less` mit einem Platzhalter-freien Inhalt, der die Hautklasse trägt; Einbindung in `custom.less` direkt hinter dem Theme-Import:
+
+```less
+// Rahmen der alten Oberfläche: Inhaltsbreite und Kopfzeilenabstand.
+.finance5-skin {
+  #content { padding-top: .6em; }
+  .frame-header { background-color: @f5-primary; }
+}
+```
+
+und in `custom.less`:
+```less
+@import 'finance5/finance5.less';
+```
+CSS neu bauen wie in Task 1 Schritt 5.
+
+- [ ] **Step 6: Test besteht**
+
+```bash
+perl -I. -Imodules/override t/layout/finance5_dispatcher.t
+```
+Erwartet: `1..4`, vier `ok`.
+
+- [ ] **Step 7: Compile- und Strukturtest der Testsuite**
+
+```bash
+perl -I. -c SL/Layout/Finance5.pm
+perl t/test.pl t/001compile.t
+```
+Erwartet: `syntax OK`, Compile-Suite ohne neuen Fehlschlag gegenüber der in Task 0 festgehaltenen Liste.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add SL/Layout/Finance5.pm modules/override/SL/Layout/Dispatcher.pm \
+        t/layout/finance5_dispatcher.t public/css/design40
+git commit -m "Layout: dünne Finance5-Klasse auf design40-Kette registrieren"
+```
+---
+
+## Task 3: Menüabgleich statt Menüübersetzung
+
+Zwei Befunde bestimmen diesen Task, beide nachgeprüft:
+
+* Der Legacy-Zweig hat 11 Top-Level-Menüs in dieser Reihenfolge (`menus/erp.ini` in `f5/legacy-2018.4.80`, Zeilen 1, 90, 172, 229, 270, 320, 375, 418, 478, 503, 702): `Master Data, AR, AP, Warehouse, General Ledger, Cash, Reports, Batch Printing, Productivity, System, Program`.
+* Upstream 4.1.1 hat 13: dieselben elf in derselben Reihenfolge, zusätzlich `webshop` (order 250) und `develop` (order 1200). Quelle: `menus/user/00-erp.yaml`.
+
+Die Navigationsebenen sind also **nicht** verloren gegangen. Zu tun bleibt: die deutschen Beschriftungen auf den 2013er Stand bringen, die alten Einträge ergänzen, die im 4.1.1-Menü fehlen, und die Entwickler-Menüs aus dem sichtbaren Rahmen nehmen.
+
+**Files:**
+- Create: `menus/user/70-finance5.yaml`
+- Create: `t/menu/finance5_menu.t`
+- Modify: `locale/de/all` (nur falls Schritt 2 Abweichungen zeigt)
+
+**Interfaces:**
+- Consumes: nichts aus Task 1/2.
+- Produces: die Menü-IDs, auf die Task 4 (Schnellzugriff) und Task 6 (Jahresfilter) sich beziehen. Die neun IDs in `SL/Layout/Finance5.pm` (Task 2 Schritt 4) müssen danach in `SL::Menu->nodes` existieren — der Test in Schritt 6 prüft genau das.
+
+- [ ] **Step 1: Bestandsvergleich fahren, keine Datei schreiben**
+
+```bash
+cd /home/mark/git/kivitendo-erp
+git show f5/legacy-2018.4.80:menus/erp.ini > /tmp/legacy-menu.ini
+python3 - <<'PY'
+import re
+legacy = {}
+for b in re.split(r'\n\n+', open('/tmp/legacy-menu.ini', encoding='utf-8').read()):
+    m = re.match(r'\[(.+)\]', b)
+    if not m: continue
+    parts = m.group(1).split('--')
+    legacy.setdefault(parts[0], []).append('--'.join(parts[1:]) or '(eigener Knoten)')
+
+modern = {}
+for b in re.split(r'\n(?=- )', open('menus/user/00-erp.yaml', encoding='utf-8').read()):
+    p = re.search(r'^-?\s*parent: (\S+)', b, re.M)
+    n = re.search(r'^\s*name: (.+)', b, re.M)
+    if p and n: modern.setdefault(p.group(1), []).append(n.group(1).strip())
+
+for top in ['Master Data','AR','AP','Warehouse','General Ledger','Cash',
+             'Reports','Batch Printing','Productivity','System','Program']:
+    key = top.lower().replace(' ', '_')
+    l, m = len(legacy.get(top, [])), len(modern.get(key, []))
+    print(f'{top:<18} legacy {l:>4}   modern {m:>4}   Differenz {m-l:+d}')
+PY
+```
+Erwartet: eine Tabelle pro Top-Level mit Legacy- und Modern-Zahl. Diese Zahlen kommen in den Commit-Text von Schritt 7 — sie sind der Beleg, dass nichts ungeprüft übernommen wurde.
+
+- [ ] **Step 2: Deutsche Beschriftung der elf Top-Level prüfen**
+
+```bash
+for s in "Master Data" "AR" "AP" "Warehouse" "General Ledger" "Cash" "Reports" "Batch Printing" "Productivity" "System" "Program"; do
+  printf '%-18s -> ' "$s"; grep -A1 -xF "$s" locale/de/all | tail -1
+done
+```
+Erwartet: die 2013er Bezeichnungen aus dem Screenshot — `Stammdaten, Verkauf, Einkauf, Lager, Finanzbuchhaltung, Zahlungsverkehr, Berichte, Druck, Produktivität, System, Programm`. Jede Abweichung wird in Schritt 4 korrigiert; eine Übereinstimmung wird nicht angefasst.
+
+- [ ] **Step 3: Fehlenden Test anlegen**
+
+`t/menu/finance5_menu.t`:
+
+```perl
+#!/usr/bin/perl
+use strict;
+use utf8;
+use Test::More;
+
+use lib 't';
+use Support::TestSetup;
+
+Support::TestSetup::login();
+
+BEGIN {
+  unshift @INC, 'modules/override';
+  push    @INC, '.';
+}
+
+use SL::Menu;
+
+my $menu = SL::Menu->new;
+$menu->set_access();
+
+# 1) Die elf Top-Level des alten Finance5, in alter Reihenfolge.
+my @expected = qw(master_data ar ap warehouse general_ledger cash reports
+                  batch_printing productivity system program);
+
+my @tops = grep { !$_->{parent} } $menu->nodes;
+my %seen = map { $_->{id} => $_->{order} // 0 } @tops;
+
+is_deeply([ sort { $seen{$a} <=> $seen{$b} } grep { exists $seen{$_} } @expected ],
+          \@expected, 'alle alten Top-Level vorhanden, Reihenfolge wie 2013');
+
+# 2) Die Schnellzugriffs-IDs müssen existieren, sonst bleibt die Leiste leer.
+require SL::Layout::Finance5;
+my %ids = map { $_->{id} => $_ } $menu->nodes;
+my @missing = grep { !$ids{$_} } SL::Layout::Finance5->quickbar_nodes;
+is_deeply(\@missing, [], 'alle Schnellzugriffs-IDs sind im Menü vorhanden');
+
+# 3) Sichtbarkeit kommt aus den Rechten, nicht aus der Datei: SL::Menu setzt
+#    ->{visible} selbst (SL/Menu.pm:266). Ein "visible:" in der YAML wäre
+#    wirkungslos, also prüft der Test die Rechte, nicht die YAML.
+ok($ids{develop} && !$ids{develop}{visible},
+   'develop bleibt ohne Entwicklerrecht unsichtbar');
+ok($ids{webshop} && $ids{webshop}{access},
+   'webshop wird über eine Zugriffsbedingung gesteuert');
+
+done_testing();
+```
+
+- [ ] **Step 4: Scheitern sehen, dann Menüdatei und Beschriftungen schreiben**
+
+```bash
+perl -I. -Imodules/override t/menu/finance5_menu.t
+```
+Erwartet: Prüfung 2 FAIL (Schnellzugriffs-IDs fehlen) und Prüfung 3 FAIL beim `webshop`, weil der Top-Knoten dort noch keine `access:`-Bedingung hat (`menus/user/00-erp.yaml:405-407`).
+
+`menus/user/70-finance5.yaml` — Überlagerungsdatei nach Upstream-Art (spätere Dateien dürfen IDs überschreiben, Regel in `SL/Menu.pm:64` `_merge`, vor dem Schreiben dort nachlesen). Die Datei enthält drei Abschnitte:
+
+```yaml
+# Finance5-Menüüberlagerung.
+# Passend zur Navigation des Legacy-Zweigs (Stand 2013). Knoten, die es bei
+# Upstream schon gibt, werden nur umbenannt, umgehängt oder mit einer
+# Zugriffsbedingung versehen; nichts wird doppelt angelegt.
+
+# --- 1) Top-Level in alter Reihenfolge
+- id: ar
+  name: AR
+  order: 200
+- id: ap
+  name: AP
+  order: 300
+
+# --- 2) Shop-Menü aus dem sichtbaren Rahmen nehmen
+#     develop ist bereits über access: developer geschützt
+#     (menus/user/00-erp.yaml:1670-1674) und braucht hier keinen Eintrag.
+- id: webshop
+  name: Webshop
+  order: 250
+  access: shop_order
+
+# --- 3) Alte Einträge, die 4.1.1 nicht mehr bietet
+#     Beispiel für einen übernommenen Zweig aus menus/erp.ini:
+#     [Warehouse--Stock]  module=controller.pl  action=Warehouse/stock
+- parent: warehouse
+  id: finance5_warehouse_stock
+  name: Stock
+  module: controller.pl
+  params:
+    action: Warehouse/stock
+  order: 150
+```
+
+Zu Abschnitt 3: die Liste der wirklich fehlenden Einträge kommt aus Schritt 1. Pro fehlendem Eintrag ein Block nach dem Muster oben, `id` mit Präfix `finance5_`, `name` aus dem Legacy-Schlüssel, `module`/`params` unverändert aus dem Legacy-Block übernommen — die Legacy-Datei benutzt bereits `module=controller.pl` mit `action=<Controller>/<aktion>`, die Formatübertragung ist also eine Umstellung der Schreibweise, keine Routenarbeit. Jeder Block braucht eine kurze Zeile als Kommentar, die den Legacy-Herkunftsschlüssel nennt.
+
+Zu Abschnitt 2, geprüfte Grundlage: `SL::Menu` rechnet Sichtbarkeit selbst aus (`SL/Menu.pm:266` setzt `->{visible}` aus `->{access}`), ein Feld `visible:` in der YAML wäre wirkungslos. Der einzige Weg, einen Knoten unauffällig zu entfernen, ist eine `access:`-Bedingung. Welche Rechtebegriffe erlaubt sind, steht in `SL/Auth/*.pm` und wird für `shop_order` mit dem Test aus Schritt 5 belegt; `develop` ist bereits gedeckt und bleibt unangetastet.
+
+- [ ] **Step 5: Test besteht**
+
+```bash
+perl -I. -Imodules/override t/menu/finance5_menu.t
+```
+Erwartet: drei `ok`, `Result: PASS`.
+
+- [ ] **Step 6: Menü im Browser durchgehen**
+
+Anmelden, `menustyle` des Benutzers auf `finance5` stellen (Benutzereinstellungen), dann die elf Top-Level der Reihe nach öffnen. Erwartet: Beschriftungen wie in Schritt 2, keine Entwickler- oder Shop-Menüs, die Schnellzugriffsziele erreichbar (die Leiste selbst kommt in Task 4 — hier genügt, dass die Ziele existieren).
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add menus/user/70-finance5.yaml t/menu/finance5_menu.t locale/de/all
+git commit -m "Menü: Navigationsebenen des Finance5-Legacy-Zweigs überlagern"
+```
+In den Commit-Text die Zahlen-Tabelle aus Schritt 1 aufnehmen.
+
+---
+
+## Task 4: Schnellzugriffsleiste
+
+Die Leiste ist das markanteste Stück der alten Oberfläche: unter der Kopfzeile neun Kacheln (`SL/Layout/Finance5.pm:156-164` im Legacy-Zweig). Neu gebaut wird sie über **Menü-IDs**, damit Zugriffsrechte, Routen und Beschriftungen immer die des Menüs sind und keine URL-Liste gepflegt werden muss.
+
+**Files:**
+- Create: `SL/Layout/Finance5/Quickbar.pm`
+- Create: `templates/design40_webpages/menu/finance5_quickbar.html`
+- Create: `public/js/kivi.Finance5Quickbar.js`
+- Modify: `SL/Layout/Finance5.pm` (Einhängen in `pre_content`, `static_javascripts`)
+- Create: `t/layout/finance5_quickbar.t`
+
+**Interfaces:**
+- Consumes: `SL::Layout::Finance5->quickbar_nodes` (Task 2), Menü-IDs (Task 3), `SL::Menu->nodes` / `href_for_node` / `name_for_node` (`SL/Menu.pm:152,221,238`).
+- Produces: die Template-Partial `menu/finance5_quickbar`, die Klasse `.finance5-quickbar` (Task 5 macht sie responsiv) und das Attribut `data-f5-quickbar-collapsed` (Task 5 und der JS-Test).
+
+- [ ] **Step 1: Fehlenden Test anlegen**
+
+`t/layout/finance5_quickbar.t`:
+
+```perl
+#!/usr/bin/perl
+use strict;
+use utf8;
+use Test::More tests => 5;
+
+use lib 't';
+use Support::TestSetup;
+
+Support::TestSetup::login();
+
+BEGIN { unshift @INC, 'modules/override'; push @INC, '.' }
+
+require SL::Layout::Finance5::Quickbar;
+require SL::Menu;
+
+# Minimaler Menüträger: echte href_for_node-Methode, aber ohne Dateiladen.
+package FakeMenu;
+use parent -norequire, 'SL::Menu';
+sub new   { my ($class, @nodes) = @_; bless { nodes => [@nodes] }, $class }
+sub nodes { @{ $_[0]{nodes} } }
+
+package main;
+
+my @ids = qw(master_data_add_customer part_list);
+
+my $menu = FakeMenu->new(
+  { id   => 'master_data_add_customer',
+    name => 'Add Customer',
+    visible => 1,
+    module => 'controller.pl',
+    params => { action => 'CustomerVendor/add', db => 'customer' } },
+);
+
+can_ok('SL::Layout::Finance5::Quickbar', qw(entries pre_content));
+
+my $entries = SL::Layout::Finance5::Quickbar::entries($menu, \@ids);
+
+is(scalar @$entries, 1, 'ein bekannter Knoten ergibt genau einen Eintrag');
+is($entries->[0]{name}, 'Add Customer', 'Beschriftung kommt aus dem Menü');
+like($entries->[0]{href}, qr{controller\.pl}, 'Link wird aus Modul und Parametern gebaut');
+
+# Unbekannte IDs dürfen keine halbfertige Kachel erzeugen.
+is(scalar @{ SL::Layout::Finance5::Quickbar::entries(FakeMenu->new, \@ids) }, 0,
+   'fehlende Knoten ergeben keine Einträge');
+```
+
+- [ ] **Step 2: Scheitern bestätigen**
+
+```bash
+perl -I. -Imodules/override t/layout/finance5_quickbar.t
+```
+Erwartet: FAIL — Modul existiert nicht.
+
+- [ ] **Step 3: Eintragsermittlung schreiben**
+
+`SL/Layout/Finance5/Quickbar.pm`:
+
+```perl
+package SL::Layout::Finance5::Quickbar;
+
+use strict;
+use utf8;
+
+use parent qw(SL::Layout::Base);
+
+# Baut aus einer Liste von Menü-IDs die Einträge der Schnellzugriffsleiste.
+# Alles — Route, Titel, Zugriffsrecht — kommt aus dem Menü, damit die Leiste
+# niemals Rechte zeigt, die das Menü selbst nicht zeigen würde.
+sub entries {
+  my ($menu, $ids) = @_;
+
+  my %by_id = map { $_->{id} => $_ } $menu->nodes;
+
+  my @entries;
+  for my $id (@$ids) {
+    my $node = $by_id{$id} or next;
+    next unless $node->{visible};
+
+    push @entries, {
+      id   => $id,
+      name => $menu->name_for_node($node),
+      href => $menu->href_for_node($node),
+    };
+  }
+
+  return \@entries;
+}
+
+# Unter-Layout: pre_content ist derselbe Haken, den SL/Layout/CssMenu.pm:10
+# benutzt; SL::Layout::Base.pm:93 hängt die Beiträge der Unter-Layouts an.
+sub pre_content {
+  my ($self) = @_;
+
+  my $entries = entries($self->menu, $self->{ids} || []);
+  return '' unless @$entries;
+
+  return $self->presenter->render('menu/finance5_quickbar', entries => $entries);
+}
+
+1;
+
+__END__
+
+=encoding utf8
+
+=head1 NAME
+
+SL::Layout::Finance5::Quickbar - Schnellzugriffsleiste aus Menü-Knoten
+
+=head1 DESCRIPTION
+
+Referenziert Menü-IDs statt URLs. Ein Eintrag verschwindet, wenn der
+Benutzer das Zugriffsrecht für den Menüpunkt nicht hat.
+
+=cut
+```
+
+Nachgeprüfte Grundlage: `SL::Layout::Base.pm:13` deklariert `menu` als `get_set_init`-Zugriff, `init_menu` (Zeile 35) baut und cacht ihn über `%menu_cache` (Zeile 27). Ein Unter-Layout erbt also `$self->menu` — genau wie `SL/Layout/CssMenu.pm:11`, und das Menü wird nicht ein zweites Mal geladen. `presenter` kommt aus `SL/Layout/Base.pm:220`.
+
+- [ ] **Step 4: Template schreiben**
+
+`templates/design40_webpages/menu/finance5_quickbar.html`:
+
+```html
+[% USE L %][% USE HTML %]
+[% IF entries.size %]
+<div class="finance5-quickbar" data-f5-quickbar-collapsed="false">
+  <button type="button" class="finance5-quickbar-toggle"
+          aria-expanded="true" aria-controls="finance5-quickbar-items">
+    <span class="visually-hidden">Schnellzugriff ein-/ausklappen</span>
+  </button>
+  <ul id="finance5-quickbar-items">
+    [% FOR e = entries %]
+    <li><a href="[% HTML.escape(e.href) %]" title="[% HTML.escape(e.name) %]"
+           data-f5-id="[% HTML.escape(e.id) %]">[% HTML.escape(e.name) %]</a></li>
+    [% END %]
+  </ul>
+</div>
+[% END %]
+```
+
+- [ ] **Step 5: Layout einhängen**
+
+In `SL/Layout/Finance5.pm` ergänzen:
+
+```perl
+use SL::Layout::Finance5::Quickbar;
+
+sub static_javascripts {
+  my ($self) = @_;
+  return ($self->SUPER::static_javascripts, 'kivi.Finance5Quickbar.js');
+}
+
+sub init_sub_layouts {
+  my ($self) = @_;
+
+  my $subs = $self->SUPER::init_sub_layouts;
+
+  # Direkt hinter CssMenu einfügen: erst Menü, dann Schnellzugriff.
+  my $pos = 0;
+  for my $i (0 .. $#$subs) {
+    $pos = $i + 1 if ref $subs->[$i] eq 'SL::Layout::CssMenu';
+  }
+
+  splice @$subs, $pos, 0,
+    SL::Layout::Finance5::Quickbar->new(ids => [ $self->quickbar_nodes ]);
+
+  return $subs;
+}
+```
+
+Grundlage, nachgeprüft: `SL::Layout::V3.pm:13-27` liefert die Liste der Unter-Layouts (`None, Top, CssMenu, ActionBar, Flash, Content`), und `SL::Layout::Base.pm:93` hängt deren `pre_content` in dieser Reihenfolge aneinander. Ein eigenes Unter-Layout ist deshalb der vorgesehene Weg — `pre_content` der ganzen Layout-Klasse zu überschreiben, würde Top und CssMenu verschwinden lassen.
+
+- [ ] **Step 6: JS für Klappzustand schreiben**
+
+`public/js/kivi.Finance5Quickbar.js`:
+
+```js
+/* Schnellzugriffsleiste: Zustand bleibt pro Browser über reload hinweg. */
+(() => {
+  'use strict';
+
+  const KEY = 'finance5.quickbar.collapsed';
+  const bar = document.querySelector('.finance5-quickbar');
+  if (!bar) return;
+
+  const button = bar.querySelector('.finance5-quickbar-toggle');
+  const items  = bar.querySelector('#finance5-quickbar-items');
+
+  const apply = collapsed => {
+    bar.dataset.f5QuickbarCollapsed = String(collapsed);
+    button.setAttribute('aria-expanded', String(!collapsed));
+    items.hidden = collapsed;
+  };
+
+  apply(localStorage.getItem(KEY) === 'true');
+
+  const toggle = () => {
+    const collapsed = bar.dataset.f5QuickbarCollapsed !== 'true';
+    apply(collapsed);
+    localStorage.setItem(KEY, String(collapsed));
+  };
+
+  button.addEventListener('click', toggle);
+  button.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); }
+  });
+})();
+```
+
+- [ ] **Step 7: Test besteht**
+
+```bash
+perl -I. -Imodules/override t/layout/finance5_quickbar.t
+```
+Erwartet: `1..4`, vier `ok`.
+
+- [ ] **Step 8: Manuell prüfen, inklusive Tastatur**
+
+Mit einem Benutzer, dem Rechte fehlen, anmelden. Erwartet: Kacheln fehlen ersatzlos (keine leere Hülle), Leiste klappt per Klick und per Leertaste, der Zustand überlebt einen Neuladen, und im ausgelagerten Zustand ist `items.hidden` gesetzt.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add SL/Layout/Finance5.pm SL/Layout/Finance5 templates/public public/js/kivi.Finance5Quickbar.js \
+        templates/design40_webpages/menu/finance5_quickbar.html t/layout/finance5_quickbar.t
+git commit -m "Schnellzugriffsleiste aus Menü-Knoten rebuilden"
+```
+
+---
+
+## Task 5: Responsiver Rahmen, Menü und Masken
+
+Umfang wie entschieden: Rahmen, Menü und Masken. Tabellen bleiben inhaltlich breit und werden horizontal scrollbar. Breakpoints sind die vorhandenen aus `public/css/design40/less/responsive.less` (479/767/1023/1110) — keine neuen.
+
+**Files:**
+- Create: `public/css/design40/less/finance5/responsive.less`
+- Modify: `public/css/design40/less/custom.less` (Import)
+- Modify: `public/css/design40/less/finance5/theme.less` (Hautklasse am Rahmen anbringen)
+- Create: `t/css/finance5_responsive.t`
+- Modify: `templates/design40_webpages/menu/finance5_quickbar.html` (nur falls Schritt 4 eine fehlende Umschaltknopf-Markup zeigt)
+
+**Interfaces:**
+- Consumes: `.finance5-skin` (Task 1), `.finance5-quickbar` und `data-f5-quickbar-collapsed` (Task 4), `@f5-nav-width`, `@f5-content-max-width` (Task 1).
+- Produces: die Klassen `.finance5-nav-toggle` (Menüknopf) und `.finance5-table-scroll` (Tabellenwrapper), die Task 7 für die Abnahme prüft.
+
+- [ ] **Step 1: Fehlenden Test anlegen**
+
+`t/css/finance5_responsive.t`:
+
+```perl
+#!/usr/bin/perl
+use strict;
+use utf8;
+use Test::More tests => 6;
+
+sub slurp { my ($p) = @_; open my $fh, '<:encoding(utf8)', $p or die "$p: $!"; local $/; <$fh> }
+
+my $less  = slurp('public/css/design40/less/finance5/responsive.less');
+my $built = slurp('public/css/design40/style.css');
+
+my @breakpoints = $less =~ /\(max-width:\s*(\d+)px\)|\(min-width:\s*(\d+)px\)/g;
+my %seen = map { $_ => 1 } grep { $_ } @breakpoints;
+
+ok($seen{479},  'Breakpoint 479px vorhanden');
+ok($seen{767},  'Breakpoint 767px vorhanden');
+ok($seen{1023}, 'Breakpoint 1023px vorhanden');
+like($less, qr/finance5-nav-toggle/,      'Menüknopf ist definiert');
+like($less, qr/finance5-table-scroll/,    'Tabellen-Scrollcontainer ist definiert');
+like($built, qr/finance5-nav-toggle/,     'Menüknopf ist im gebauten CSS enthalten');
+```
+
+- [ ] **Step 2: Scheitern bestätigen**
+
+```bash
+perl -I. t/css/finance5_responsive.t
+```
+Erwartet: FAIL, Datei existiert nicht.
+
+- [ ] **Step 3: Responsive-Regeln schreiben**
+
+`public/css/design40/less/finance5/responsive.less`:
+
+```less
+// Responsiver Rahmen für die Finance5-Oberfläche. Breakpoints wie
+// responsive.less von Upstream; hier stehen nur die Regeln, die die
+// Schnellzugriffsleiste, das Menü und die Masken betreffen.
+
+// Breites Bild: Leiste und Inhalt nebeneinander.
+.finance5-skin {
+  .finance5-nav-toggle { display: none; }
+}
+
+@media screen and (max-width: 1023px) {
+  .finance5-skin {
+    #content, .mx-content { max-width: none; }
+  }
+}
+
+@media screen and (max-width: 767px) {
+  .finance5-skin {
+    // Menü wird Überzug, umgeschlagen durch .finance5-nav-toggle.
+    .finance5-nav-toggle {
+      display: inline-block;
+      background: @f5-primary;
+      color: #fff;
+      border: 0;
+      padding: .4em .8em;
+    }
+
+    .finance5-quickbar[data-f5-quickbar-collapsed="false"] ul {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(9em, 1fr));
+      gap: .3em;
+    }
+
+    // Masken einspaltig: Feldgruppen stapeln statt nebeneinander.
+    form.mx-form .mx-field-group { display: block; }
+    form.mx-form .mx-field-group > * { width: 100%; }
+  }
+}
+
+@media screen and (max-width: 479px) {
+  .finance5-skin {
+    .finance5-quickbar[data-f5-quickbar-collapsed="false"] ul {
+      grid-template-columns: 1fr;
+    }
+  }
+}
+
+// Tabellen bleiben breit, der Container scrollt.
+.finance5-skin .finance5-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+```
+
+Die selectors `#content`, `.mx-content`, `.mx-form`, `.mx-field-group` vor dem Übernehmen gegenprüfen:
+```bash
+grep -rn "mx-field-group\|mx-form" templates/design40_webpages/ | head -5
+grep -rn "id=\"content\"\|id='content'" templates/design40_webpages/ | head -3
+```
+Was es nicht gibt, wird durch den tatsächlich vorhandenen Selector ersetzt — ein Regelblock für eine Klasse, die niemand rendert, ist toter Code und fliegt raus.
+
+- [ ] **Step 4: Menüknopf und Tabellenwrapper bereitstellen**
+
+Der Knopf gehört in den Kopf. In `SL/Layout/Finance5.pm` den Kopfteil ergänzen (Template-Partial neu, Upstream-Template bleibt unangetastet):
+
+```perl
+sub nav_toggle_html {
+  return qq|<button type="button" class="finance5-nav-toggle" |
+       . qq|aria-expanded="false" aria-controls="menuv3">Menü</button>|;
+}
+```
+
+Das Ziel `#menuv3` kommt aus `templates/design40_webpages/menu/menuv3.html:4`. Wo der Knopf landet, ist die einzige Stelle, an der dieses Planabschnitts Upstream-Markup berührt werden *könnte*: zuerst mit dem bestehenden Haken `pre_content` (Task 4) versuchen; reicht das nicht, ist eine eigene Kopfdatei unter `templates/design40_webpages/menu/` nötig und der Konflikt mit `SL/Layout/Top.pm:17` im Commit bewusst zu begründen.
+
+Tabellen: `t/004template.t`-konform bleibt, wenn der Wrapper per CSS statt per Template erreicht wird. Bevorzugt deshalb zuerst prüfen, ob die bestehenden Tabellencontainer schon scrollen:
+```bash
+grep -rn "overflow" public/css/design40/less/tables.less | head -5
+```
+Ist dort schon etwas, die eigene Regel darauf aufbauen statt doppelt zu setzen.
+
+- [ ] **Step 5: CSS bauen, Test besteht**
+
+```bash
+cd public/css/design40/less && npx --yes lessc --clean-css --clean-css=--advanced style.less ../style.css && cd ../../..
+perl -I. t/css/finance5_responsive.t
+```
+Erwartet: `1..6`, sechs `ok`.
+
+- [ ] **Step 6: Geräteprüfung im Browser**
+
+DevTools-Emulation bei 400, 600, 900 und 1400 Pixeln Breite. Erwartet: unter 767px erscheint der Menüknopf und die Leiste wird Raster; über 1023px ist sie waagerecht; breiten Tabellen scrollen horizontal, ohne dass die Seite selbst seitlich scrollt; Tastaturfokus bleibt sichtbar.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add public/css/design40 t/css/finance5_responsive.t SL/Layout/Finance5.pm
+git commit -m "Responsiver Rahmen, Menüüberzug und einspaltige Masken"
+```
+
+---
+
+## Task 6: Jahres-Vorauswahl in Rechnungs- und Hauptbuchlisten
+
+Der einzige funktional eingreifende Legacy-Commit, der das Benutzererlebnis direkt betrifft: `e745f1c82` (2016-02-12) setzte in den Rechnungs- und Hauptbuchübersichten das Jahr voraus, statt alle Belege zu zeigen. Die 2013er Umsetzung kann nicht übernommen werden — die betroffenen Templates und Controller haben andere Namen.
+
+**Files:**
+- Modify: `SL/Controller/Invoice.pm` (Voraussetzung der Filter)
+- Modify: `SL/Controller/GLTransaction.pm` — existiert der Listen-Controller dort nicht, den aus `menus/user/00-erp.yaml` mit `action: GL/list` bzw. `reports_list_transactions` ermitteln und dort arbeiten
+- Create: `t/controllers/finance5_year_preselect.t`
+
+**Interfaces:**
+- Consumes: Menü-IDs (Task 3).
+- Produces: die beiden Parameter `transdatefrom`/`transdateto`, die im ersten Aufruf einer Liste auf den 1. Januar bis 31. Dezember des laufenden Jahres gesetzt sind.
+
+- [ ] **Step 1: Verhalten der alten Version festhalten**
+
+```bash
+git show e745f1c82 --stat
+git show e745f1c82 | head -60
+```
+Erwartet: fünf Dateien, 89 Zeilen. Die Stellen markieren, die später in der neuen Fassung das Pendant sein müssen — ohne sie zu kopieren.
+
+- [ ] **Step 2: Fehlenden Test anlegen**
+
+`t/controllers/finance5_year_preselect.t`:
+
+```perl
+#!/usr/bin/perl
+use strict;
+use utf8;
+use Test::More tests => 3;
+
+use lib 't';
+use Support::TestSetup;
+
+Support::TestSetup::login();
+
+require SL::Controller::Invoice;
+
+my ($year) = (localtime)[5] + 1900;
+
+# Ohne Datum im Request: laufendes Jahr.
+my %params;
+SL::Controller::Invoice::_preselect_year(\%params);
+is($params{transdatefrom}, "$year-01-01", 'Anfang des laufenden Jahres gesetzt');
+is($params{transdateto},   "$year-12-31", 'Ende des laufenden Jahres gesetzt');
+
+# Bereits gesetzte Werte dürfen nicht überschrieben werden.
+my %given = (transdatefrom => '2020-03-01', transdateto => '2020-03-31');
+SL::Controller::Invoice::_preselect_year(\%given);
+is($given{transdatefrom}, '2020-03-01', 'vorgegebener Anfang bleibt');
+```
+
+- [ ] **Step 3: Scheitern bestätigen**
+
+```bash
+perl -I. -Imodules/override t/controllers/finance5_year_preselect.t
+```
+Erwartet: FAIL — `_preselect_year` existiert nicht.
+
+- [ ] **Step 4: Voraussetzung implementieren**
+
+In `SL/Controller/Invoice.pm`:
+
+```perl
+# Jahresvorauswahl für die Liste: ohne Datum im Request das laufende Jahr.
+sub _preselect_year {
+  my ($params) = @_;
+
+  my $year = (localtime)[5] + 1900;
+  $params->{transdatefrom} ||= "$year-01-01";
+  $params->{transdateto}   ||= "$year-12-31";
+
+  return;
+}
+```
+
+Aufruf dort, wo die Listenfilter aus dem Request gebaut werden — die Stelle vorher suchen:
+```bash
+grep -n "transdatefrom" SL/Controller/Invoice.pm | head -10
+```
+An genau der Zeile, an der der Filter in die Suche geht, `_preselect_year` einschieben. Dasselbe Muster für den Hauptbuch-Controller.
+
+- [ ] **Step 5: Test besteht**
+
+```bash
+perl -I. -Imodules/override t/controllers/finance5_year_preselect.t
+```
+Erwartet: vier `ok`, `Result: PASS`.
+
+- [ ] **Step 6: Listen prüfen**
+
+Rechnungsliste und Hauptbuchliste öffnen. Erwartet: Datumsfelder sind mit dem laufenden Jahr vorbelegt, ein vorher gemerkter Filter (Lesezeichen mit Datum) wird nicht überschrieben, und ein Klick auf „alle" zeigt weiterhin den ganzen Bestand.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add SL/Controller/Invoice.pm SL/Controller/<Hauptbuch-Controller>.pm t/controllers/finance5_year_preselect.t
+git commit -m "Listen: Jahresvorauswahl aus dem Legacy-Zweig wiederherstellen"
+```
+
+---
+
+## Task 7: Abnahme gegen die alte Oberfläche und Fortschreibung der Doku
+
+Der Plan gilt als erfüllt, wenn ein Anwender die neue Oberfläche an den Stellen wiedererkennt, die 2013 wichtig waren: Kopfzeile, Schnellzugriff, elf Menüebenen, Maskenaufbau, Verhalten auf dem Handy.
+
+**Files:**
+- Create: `doc/finance5-abnahme.md`
+- Modify: `AGENTS.md` (Abschnitt „Stand der Portierung")
+
+**Interfaces:**
+- Consumes: alles Vorherige.
+- Produces: eine Abnahmelist, die ein späterer Mensch oder Agent ohne diesen Plan abarbeiten kann.
+
+- [ ] **Step 1: Referenzstand der alten Oberfläche sichern**
+
+Solange der Legacy-Zweig lesbar ist, die Vergleichsbilder erzeugen — Screenshots werden **nicht** committet, sie zeigen echte Mandantendaten:
+
+```bash
+mkdir -p /tmp/f5-abnahme
+git show f5/legacy-2018.4.80:menus/erp.ini > /tmp/f5-abnahme/menu.ini
+git show f5/legacy-2018.4.80:SL/Layout/Finance5.pm > /tmp/f5-abnahme/layout.pm
+```
+Erwartet: zwei Dateien in `/tmp/f5-abnahme`. Bildschirmvergleiche nur gegen eine lokale Instanz ohne Echtdaten.
+
+- [ ] **Step 2: Abnahmelist schreiben**
+
+`doc/finance5-abnahme.md`:
+
+```markdown
+# Abnahme Finance5-Oberfläche
+
+Prüfen, ohne diese Liste zu überschreiben. Jede Zeile mit ja/nein und Datum.
+
+| # | Prüfpunkt | Erwartung |
+|---|-----------|-----------|
+| 1 | Top-Menüs | elf Menüs in Reihenfolge Stammdaten, Verkauf, Einkauf, Lager, Finanzbuchhaltung, Zahlungsverkehr, Berichte, Druck, Produktivität, System, Programm |
+| 2 | Schnellzugriff | neun Kacheln, deutsche Bezeichnungen, Klick führt auf dieselbe Liste wie 2013 |
+| 3 | Schnellzugriff ohne Recht | Kachel fehlt ersatzlos |
+| 4 | Klappzustand | bleibt nach Neuladen erhalten, Tastaturbedienbar |
+| 5 | Rechnungsliste | laufendes Jahr vorausgewählt |
+| 6 | Hauptbuchliste | laufendes Jahr vorausgewählt |
+| 7 | Tabelle 1200px breit | scrollt horizontal, Seite scrollt nicht seitlich |
+| 8 | 400px breit | Menüknopf sichtbar, Leiste einspaltig, Maske einspaltig |
+| 9 | Druck eines Belegs | unverändert gegenüber vor diesem Plan |
+| 10 | ZUGFeRD-Export einer 0%-Rechnung | BG-23 mit genau einem Eintrag Kategorie Z |
+| 11 | Upstream-Merge | git merge upstream/master ohne Konflikt in finance5-Eigendateien |
+```
+
+Zeile 9 und 10 sind die Regressionssicherung für die Arbeiten, die vor diesem Plan erledigt wurden.
+
+- [ ] **Step 3: Alle Testsuiten laufen lassen**
+
+```bash
+perl t/test.pl t/css t/layout t/menu t/controllers
+perl t/test.pl t/db_helper/price_tax_calculator.t t/db_helper/zugferd_data.t
+perl t/test.pl t/001compile.t t/004template.t
+```
+Erwartet: `Result: PASS` in jeder Zeile, außer den in Task 0 festgehaltenen Vorbestehenden.
+
+- [ ] **Step 4: Daten- und Konfliktprüfung vor dem Push**
+
+```bash
+git grep -I -e "Think5" -e "DE[0-9]\{2\} [0-9]\{18,20\}" master -- templates users
+git diff --name-only upstream/master master | grep -v "^templates/print\|^f5-images\|^public/css/design40\|^menus/user/70\|^t/\|^doc/\|^AGENTS.md\|^README.md\|^LICENSE\|^SL/Layout/Finance5\|^SL/DB/Helper/PriceTaxCalculator.pm\|^SL/Helper/UNECERecommendation20.pm\|^modules/override"
+```
+Erwartet: erster Befehl leer; zweiter Befehl leer — jede berührte Upstream-Datei steht in der Erlaubnisliste, und was nicht drin ist, braucht einen eigenen begründeten Commit.
+
+- [ ] **Step 5: Portierungsstand fortschreiben**
+
+`AGENTS.md`, Abschnitt „Stand der Portierung": die Tasks 1 bis 6 als erledigt eintragen, im Menü-Table die Einträge `e745f1c82` (Jahresfilter) auf „übernommen" setzen und die noch offenen (`a6d99dcd4` Dinance5-Bilanz, `12868dc3f`/`d12d8981c` Menüpunkte, `5942c8e78` Prototyping) unverändert lassen.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add doc/finance5-abnahme.md AGENTS.md
+git commit -m "Abnahmelist für die Finance5-Oberfläche und Portierungsstand"
+```
+
+---
+
+## Selbstprüfung dieses Plans
+
+**Abdeckung der Vorgaben:** Technik-Ablage 1+ ist Task 1 und 2; Navigationsebenen sind Task 3; die eigene Schnellzugriffsleiste ist Task 4; Responsive für Rahmen, Menü und Masken ist Task 5; Testbasis zuerst ist Task 0; Abnahme ist Task 7. Nicht enthalten und bewusst draußen: `a6d99dcd4` (Dinance5-Bilanz), `5942c8e78` (Prototyping), `6f4e74ba4` (Startskripte) — sie sind keine Oberflächenarbeit. Wer die Bilanz-Funktion im alten Look erwartet, braucht einen eigenen Plan.
+
+**Platzhalter:** eine Stelle ist bewusst kein fertiger Wert, sondern ein Prüfschritt mit Befehl und Entscheidungsregel, weil sie von Upstream-Daten abhängt, die sich mit jedem Merge ändern können: vorhandene Overlay-Regeln in `tables.less` (Task 5 Schritt 4). Der Schritt nennt den Befehl und was in jedem der beiden Ergebnisse zu tun ist.
+
+Drei ursprünglich offene Punkte sind inzwischen nachgeprüft und als Tatsache in den Plan eingearbeitet: `SL::Menu` rechnet `->{visible}` selbst (Zeile 266), ein `visible:` in der YAML wirkt nicht — Task 3 nutzt deshalb `access:`. `href_for_node` und `name_for_node` sind Objektmethoden (Zeile 221, 238) — Task 4 übergibt die Menüinstanz. `render_template` gibt es in `SL::Layout::Base` nicht; der Weg läuft über `presenter` (Zeile 220) wie in `SL/Layout/CssMenu.pm:11`, und die Leiste wird als Unter-Layout in `init_sub_layouts` eingefügt, weil `SL::Layout::Base.pm:93` die Beiträge der Unter-Layouts verkettet.
+
+**Namenskonsistenz:** `@f5-*` (Task 1) wird in Task 2 Schritt 5, Task 5 Schritt 3 benutzt; `.finance5-skin` (Task 1) in Task 2, 4, 5; `quickbar_nodes` (Task 2) in Task 3 Schritt 3 und Task 4 Schritt 5; `.finance5-nav-toggle` und `.finance5-table-scroll` (Task 5) in Task 7 nicht gebraucht, aber dort als vorhanden dokumentiert. Die neun IDs in `SL/Layout/Finance5.pm` (Task 2) sind identisch mit denen in Task 3 Schritt 3 und Task 4 Schritt 1.

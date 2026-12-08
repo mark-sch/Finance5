@@ -70,6 +70,9 @@ ein lokaler Zweig, den man jahrelang pflegen muss, ist teurer als ein Review.
 
 ## Stand der Portierung
 
+Der ausführliche Umsetzungsplan mit einzeln abarbeitbaren Tasks liegt in
+`docs/superpowers/plans/2026-12-08-finance5-gui-port.md`.
+
 Übernommen:
 
 * `SL/Helper/UNECERecommendation20.pm` — kWh, kWp und `x` als Einheiten; ohne sie schlägt
