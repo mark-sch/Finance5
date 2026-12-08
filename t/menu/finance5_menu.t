@@ -14,6 +14,7 @@ BEGIN {
 }
 
 use SL::Menu;
+use SL::YAML;
 
 # Domäne 'user' ist nötig: SL::Menu baut den Pfad aus menus/<domain>
 # (SL/Menu.pm:17). Ohne Angabe entsteht 'menus' selbst, das enthält keine
@@ -21,60 +22,174 @@ use SL::Menu;
 my $menu = SL::Menu->new('user');
 $menu->set_access();
 
-# 1) Die elf Top-Level des alten Finance5, in alter Reihenfolge.
 my @expected = qw(master_data ar ap warehouse general_ledger cash reports
                   batch_printing productivity system program);
 
 my @tops = grep { !$_->{parent} } $menu->nodes;
 my %seen = map { $_->{id} => $_->{order} // 0 } @tops;
+my %ids  = map { $_->{id} => $_ }           $menu->nodes;
 
+# 1) Die elf Top-Level des alten Finance5, in alter Reihenfolge.
 is_deeply([ sort { $seen{$a} <=> $seen{$b} } grep { exists $seen{$_} } @expected ],
           \@expected, 'alle alten Top-Level vorhanden, Reihenfolge wie 2013');
 
-# 2) Die Schnellzugriffs-IDs müssen existieren, sonst bleibt die Leiste leer.
+# 2) Exakte Zugehörigkeit, nicht nur Vorhandensein: die elf plus webshop und
+#    develop sind die dreizehn Top-Level von 4.1.1. Ein Phantom-Zwölfter —
+#    angelegt durch einen überlagerten Knot, den es bei Upstream nicht (mehr)
+#    gibt — wäre mit Prüfung 1 nicht aufgefallen, weil sie nur die erwarteten
+#    IDs durchgeht.
+is_deeply([ sort map { $_->{id} } @tops ], [ sort(@expected, qw(develop webshop)) ],
+          'genau die dreizehn erwarteten Top-Level, kein zusätzliches Tab');
+
+# 3) Die Schnellzugriffs-IDs müssen existieren, sonst bleibt die Leiste leer.
 #    Pflichtprüfung, nicht optional: sieben der neun IDs aus
 #    SL/Layout/Finance5.pm (part_list, warehouse_report, sales_order_list,
 #    invoice_list, gl_list, balance_sheet_report, follow_up_list) gab es in
 #    menus/user/ vorher nicht — sie entstehen in menus/user/70-finance5.yaml.
 #    Fällt diese Prüfung weg, baut Task 4 tote Kacheln.
 require SL::Layout::Finance5;
-my %ids = map { $_->{id} => $_ } $menu->nodes;
 my @missing = grep { !$ids{$_} } SL::Layout::Finance5->quickbar_nodes;
 is_deeply(\@missing, [], 'alle Schnellzugriffs-IDs sind im Menü vorhanden');
 
-# 3) Sichtbarkeit kommt aus den Rechten, nicht aus der Datei: SL::Menu setzt
+# 4) Jeder Rechtbegriff, den die Überlagerung in einer access:-Bedingung nennt,
+#    muss der Auth-Schicht bekannt sein. SL::Auth::check_right (SL/Auth.pm:
+#    1210-1231) gibt für einen unbekannten Namen den übergebenen Default 1
+#    zurück — ein Tippfehler wie "part_service_asembly_details" macht den Knoten
+#    im Produktivbetrieb für alle sichtbar und besteht trotzdem jede
+#    Sichtbarkeitsprüfung dieses Tests. Verglichen wird mit $::auth->all_rights
+#    (dieselbe Quelle wie t/000setup_database.t:195), also den Rechten ohne
+#    Kategorie-Überschriften. Ausgenommen sind die Funktions-Terme client/ und
+#    state/, die keine Rechte sind (SL/Menu.pm:200-204).
+{
+  my $data = SL::YAML::LoadFile('menus/user/70-finance5.yaml')
+    or die "menus/user/70-finance5.yaml konnte nicht gelesen werden";
+  my %known = map { $_ => 1 } $::auth->all_rights;
+
+  my @unbekannte_rechte;
+  for my $node (@$data) {
+    next if !$node->{access};
+
+    for my $token (split /[\s|&()]+/, $node->{access}) {
+      $token =~ s/^!+//;
+      next if !$token || $token =~ m{^(?:client|state)/};
+      push @unbekannte_rechte, "$node->{id}: $token" if !$known{$token};
+    }
+  }
+
+  is_deeply(\@unbekannte_rechte, [],
+            'alle Zugriffsrechte aus menus/user/70-finance5.yaml sind der Auth-Schicht bekannt');
+}
+
+# 5) Sichtbarkeit kommt aus den Rechten, nicht aus der Datei: SL::Menu setzt
 #    ->{visible} selbst (SL/Menu.pm:266). Ein "visible:" in der YAML wäre
 #    wirkungslos, also prüfen die nächsten beiden Behauptungen die
 #    Zugriffsbedingung und erst danach ihre Wirkung.
-#
-#    Der Testbenutzer bekommt in t/000setup_database.t:194-195 *jedes* Recht
-#    eingetragen, auch developer und shop_order. Für ihn sind beide Zweige
-#    sichtbar — über !visible ließe sich die Überlagerung hier also nicht
-#    prüfen, das würde der Einrichtung widersprechen. Der zweite Block unten
-#    stellt deshalb einen Benutzer ohne diese beiden Rechte dar.
 ok($ids{develop} && $ids{develop}{access},
    'develop bleibt über eine Zugriffsbedingung geschützt');
 ok($ids{webshop} && $ids{webshop}{access},
    'webshop wird über eine Zugriffsbedingung gesteuert');
+ok($ids{webshop}{visible},
+   'mit allen Rechten ist Webshop sichtbar, die Bedingung sperrt also nicht pauschal');
 
-# 4) Ein normaler Benutzer — ohne Entwickler- und ohne Shop-Recht — sieht
-#    beide Top-Level nicht, die elf Finance5-Zweige aber weiterhin.
-{
-  no warnings 'redefine';
-  local *SL::Auth::check_right = sub {
-    my (undef, undef, $right) = @_;
-    return $right =~ m{^(?:developer|shop_order)$} ? 0 : 1;
-  };
+# Der Testbenutzer bekommt in t/000setup_database.t:194-195 *jedes* Recht
+# eingetragen, auch developer und shop_order. Für ihn sind beide Zweige
+# sichtbar — über !visible ließe sich die Überlagerung nicht prüfen. Die
+# folgenden Blöcke schalten check_right Stellvertretend aus und rechnen die
+# Sichtbarkeit neu.
+
+# Sichtbarkeit des zwischengespeicherten Menübaums für einen Benutzer ohne die
+# genannten Rechte, als Hash id -> visible.
+sub sichtbar_ohne {
+  my %verweigert = map { $_ => 1 } @_;
 
   $menu->clear_access;
-  $menu->set_access;
+  {
+    no warnings 'redefine';
+    local *SL::Auth::check_right = sub { $verweigert{ $_[2] } ? 0 : 1 };
+    $menu->set_access;
+  }
 
-  is_deeply([ grep { $ids{$_}{visible} } qw(develop webshop) ], [],
-            'ohne Entwickler- und Shop-Recht sind beide Zweige unsichtbar');
-
-  my %f5_visible = map { $_->{id} => $_->{visible} } grep { !$_->{parent} } $menu->nodes;
-  ok((grep { $f5_visible{$_} } @expected) == @expected,
-     'alle elf Finance5-Top-Level bleiben für den normalen Benutzer sichtbar');
+  return { map { $_->{id} => $_->{visible} } $menu->nodes };
 }
+
+# Was die Oberfläche tatsächlich anzeigt: tree_walk gibt nur sichtbare Knoten
+# her und steigt in unsichtbare Eltern nicht ab (SL/Menu.pm:162-165). Ein Kind
+# kann also ->{visible} = 1 tragen und trotzdem unerreichbar sein, weil sein
+# Parent ausgeblendet ist. Aufgerufen wird das direkt nach sichtbar_ohne, solange
+# die Flags stehen.
+sub erreichbar {
+  return +{ map { $_->{id} => 1 } $menu->tree_walk };
+}
+
+# 6) Webshop: bei Upstream hat der Top-Knoten kein access (menus/user/00-erp.yaml
+#    :405-407), die Sichtbarkeit folgt den Kindern — webshop_import verlangt
+#    shop_order (ebenda:411), webshop_articles shop_part_edit (ebenda:421). Die
+#    Überlagerung darf diese abgeleitete Sichtbarkeit nicht verschmälern: wer nur
+#    shop_part_edit hat, muss Tab und Unterpunkt weiterhin sehen. access:-Ausdruck
+#    und Kinder werden bei SL::Menu unabhängig geprüft (SL/Menu.pm:266-269),
+#    deshalb muss die Bedingung beide Rechte nennen. Dieser Benutzer hat weder
+#    developer noch shop_order.
+{
+  my $visible    = sichtbar_ohne(qw(developer shop_order));
+  my $erreichbar = erreichbar();
+
+  ok($visible->{webshop},
+     'mit shop_part_edit ohne shop_order bleibt das Webshop-Tab sichtbar');
+  ok($erreichbar->{webshop_articles},
+     'der Unterpunkt Webshop-Artikel (shop_part_edit) ist über das Tab erreichbar');
+  ok(!$erreichbar->{webshop_import},
+     'der Unterpunkt Webshop Import (shop_order) ist ohne dieses Recht unerreichbar');
+
+  my @sichtbare_f5_tops = sort grep { $visible->{$_} } @expected;
+  is_deeply(\@sichtbare_f5_tops, [ sort @expected ],
+            'die elf Finance5-Zweige bleiben für diesen Benutzer sichtbar');
+
+  # 7) Die Schnellzugriffsleiste muss für denselben Benutzer funktionieren:
+  #    alle neun Ziele sind sichtbar, obwohl developer und shop_order fehlen.
+  my @kacheln_unsichtbar = grep { !$visible->{$_} } SL::Layout::Finance5->quickbar_nodes;
+  is_deeply(\@kacheln_unsichtbar, [],
+            'alle neun Schnellzugriffs-Ziele sind ohne Entwickler- und Shop-Recht sichtbar');
+}
+
+# 8) Die Gegenrichtung, nur shop_order: Tab sichtbar, Import erreichbar,
+#    Webshop-Artikel nicht. Zusammen mit 6) entspricht die Bedingung in beide
+#    Richtungen der Upstream-Ableitung aus den Kinderrechten.
+{
+  my $visible    = sichtbar_ohne(qw(developer shop_part_edit));
+  my $erreichbar = erreichbar();
+
+  ok($visible->{webshop},
+     'mit shop_order ohne shop_part_edit ist das Webshop-Tab sichtbar');
+  ok($erreichbar->{webshop_import},
+     'der Unterpunkt Webshop Import (shop_order) ist erreichbar');
+  ok(!$erreichbar->{webshop_articles},
+     'der Unterpunkt Webshop-Artikel (shop_part_edit) ist es ohne dieses Recht nicht');
+}
+
+# 9) Ein Benutzer ohne Entwicklerrecht und ohne jedes Shop-Recht sieht beide
+#    Zweige nicht, die elf Finance5-Top-Level aber vollständig — die sichtbare
+#    Menge ist genau die erwartete, auch hier ohne Phantom-Tab.
+{
+  my $visible = sichtbar_ohne(qw(developer shop_order shop_part_edit));
+
+  is_deeply([ sort grep { $visible->{$_} } qw(develop webshop) ], [],
+            'ohne Entwickler- und ohne Shop-Recht sind beide Zweige unsichtbar');
+
+  my @sichtbare_tops = sort grep { $visible->{$_} } map { $_->{id} } @tops;
+  is_deeply(\@sichtbare_tops, [ sort @expected ],
+            'ohne diese Rechte genau die elf Finance5-Tabs sichtbar');
+
+  # Kind-Knoten erreicht die Oberfläche nur über den sichtbaren Elternknoten:
+  # tree_walk steigt in unsichtbare Knoten nicht ab (SL/Menu.pm:162-165).
+  my $erreichbar          = erreichbar();
+  my @erreichbare_shop_kinder = grep { $erreichbar->{$_} } qw(webshop_import webshop_articles);
+  is_deeply(\@erreichbare_shop_kinder, [],
+            'ohne beide Shop-Rechte ist auch keiner der Webshop-Unterpunkte erreichbar');
+}
+
+# Der Menübaum ist ein Prozess-Cache (%SL::Menu::menu_cache, SL/Menu.pm:11);
+# die gestutzten Rechte würden sonst stehen bleiben.
+$menu->clear_access;
+$menu->set_access;
 
 done_testing();

@@ -23,44 +23,35 @@
 #     productivity 900, system 1000, program 1100) und ergänzt webshop (order
 #     250) und develop (order 1200). Die Zahlen stehen hier, damit die 2013er
 #     Reihenfolge eine Aussage dieses Zweigs ist und nicht ein Zufall von
-#     Upstream. Die names:-Zeilen wiederholen nur die bestehenden
-#     Upstream-Beschriftungen, damit ein überlagerter Knot nicht ohne Namen
-#     dasteht, falls Upstream diese ID jemals entfernt. An den Übersetzungen
-#     ist nichts zu ändern: locale/de/all liefert bereits die 2013er Bezeich-
-#     nungen Stammdaten, Verkauf, Einkauf, Lager, Finanzbuchhaltung,
-#     Zahlungsverkehr, Berichte, Druck, Produktivität, System, Programm.
+#     Upstream. Auf names: wird bewusst verzichtet: Die Beschriftung kommt aus
+#     dem Upstream-Knoten und wird über dessen msgid übersetzt (SL::Menu
+#     ->name_for_node), locale/de/all liefert bereits die 2013er Bezeichnungen
+#     Stammdaten, Verkauf, Einkauf, Lager, Finanzbuchhaltung, Zahlungsverkehr,
+#     Berichte, Druck, Produktivität, System, Programm. Ein hier wiederholter
+#     name: wäre eine zweite Wahrheit — und würde aus einem Knoten, den
+#     Upstream jemals entfernt, ein beschriftetes leeres Tab machen statt gar
+#     keins. Die exakte Menge der Top-Level prüft t/menu/finance5_menu.t.
 - id: master_data
-  name: Master Data
   order: 100
 - id: ar
-  name: AR
   order: 200
 - id: ap
-  name: AP
   order: 300
 - id: warehouse
-  name: Warehouse
   order: 400
 - id: general_ledger
-  name: General Ledger
   order: 500
 - id: cash
-  name: Cash
   order: 600
 - id: reports
-  name: Reports
   order: 700
 - id: batch_printing
-  name: Batch Printing
   order: 800
 - id: productivity
-  name: Productivity
   order: 900
 - id: system
-  name: System
   order: 1000
 - id: program
-  name: Program
   order: 1100
 
 # --- 2) Shop-Menü aus dem sichtbaren Rahmen nehmen.
@@ -68,12 +59,21 @@
 #     develop ist bereits über access: developer geschützt (Knoten
 #     "develop" in menus/user/00-erp.yaml) und braucht hier keinen Eintrag.
 #     webshop war ohne Zugriffsbedingung, also für jeden angemeldeten Benutzer
-#     sichtbar, obwohl alle Kinder schon shop_order verlangen. Dieselbe
-#     Bedingung auf den Top-Level: ohne Shop-Recht verschwindet der Zweig.
+#     sichtbar. Upstream leitet die Sichtbarkeit aus den Kindern ab — fehlt
+#     deren Recht, verschwindet der Zweig von selbst. Da SL::Menu einen Knoten
+#     mit eigener access:-Bedingung ausschließlich danach beurteilt (SL/Menu.pm
+#     :266-269; visible_children greift nur, wenn kein access: gesetzt ist),
+#     muss die Bedingung beide Kinderrechte nennen. "shop_order" allein wäre
+#     enger als Upstream: es blendete bei Benutzern ohne shop_order, aber mit
+#     shop_part_edit auch deren erreichbaren Punkt "Webshop Artikel"
+#     (webshop_articles, 00-erp.yaml:418-424) mit dem Parent aus. Beide Rechte
+#     per Oder verknüpft erhalten die abgeleitete Sichtbarkeit und nehmen den
+#     Zweig nur denen ganz weg, die keines der beiden haben.
+#     t/menu/finance5_menu.t prüft beide Kombinationen. names: fehlt hier wie
+#     in Abschnitt 1.
 - id: webshop
-  name: Webshop
   order: 250
-  access: shop_order
+  access: shop_order | shop_part_edit
 
 # --- 3) Ziele der Schnellzugriffsleiste.
 #
@@ -165,10 +165,15 @@
 # völlig. Der Knot der Leiste darf nicht von einem Zufall der
 # Mandanteneinstellung abhängen, also liegt er bei "Finanzbuchhaltung" neben
 # dem Jahresabschluss und bleibt allein an das Berichterecht geknüpft.
+# order 492, nicht 495: 495 belegt upstreams pay_posting_import, und
+# SL::Menu sortiert mit einem nicht dokumentiert stabilen numerischen Sort
+# (SL/Menu.pm:135), ein Gleichstand wäre also Auslegungssache. 492 lässt die
+# beiden Schnellzugriffs-Knoten beieinander (gl_list 490, hier 492) und vor
+# den Upstream-Einträgen ab 495.
 - parent: general_ledger
   id: balance_sheet_report
   name: Balance Sheet
-  order: 495
+  order: 492
   access: report
   module: rp.pl
   params:
