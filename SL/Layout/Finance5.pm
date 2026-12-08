@@ -9,33 +9,34 @@ use SL::Layout::Finance5::Quickbar;
 # SL::Layout::Finance5::Quickbar über SL::Menu, damit Zugriffsrechte und
 # Routen immer die des Menüs sind.
 #
-# Alle neun Ziele sind bestehende Knoten des Menüs — keiner wurde für die Leiste
-# angelegt, denn 4.1.1 bietet jede dieser Adressen schon. Ein eigener Knot wäre
-# ein zweiter Punkt im selben Zweig für denselben Benutzer. Die Reihenfolge
-# folgt den neun Kacheln des Legacy-Zweigs
+# Acht der neun Ziele sind bestehende Knoten des Menüs, jedes zeigt wie 2013 eine
+# Liste und keine Anlageformulare. Ein einziger Knot wurde für die Leiste
+# angelegt: "Aufträge". Den gleich adressierten Upstream-Knoten hat
+# menus/user/90-sales-order-intake.yaml in "Auftragsbestätigungen" umbenannt, und
+# die Kachel soll wie 2013 Aufträge nennen und Aufträge anzeigen — siehe
+# menus/user/70-finance5.yaml, Abschnitt 3. Die Reihenfolge folgt den neun
+# Kacheln des Legacy-Zweigs
 # (SL/Layout/Finance5.pm:156-164 in f5/legacy-2018.4.80):
 #
-#   Kunden       master_data_add_customer                         controller.pl?action=CustomerVendor/add
+#   Kunden       master_data_reports_customers                    controller.pl?action=CustomerVendor/search
 #   Waren        master_data_reports_articles                     ic.pl?action=search
 #   Lager        warehouse_reports_warehouse_content              wh.pl?action=report
-#   Angebote     ar_add_quotation                                 controller.pl?action=Order/add
-#   Aufträge     ar_reports_sales_orders                          oe.pl?action=search;type=sales_order
+#   Angebote     ar_reports_quotations                            oe.pl?action=search;type=sales_quotation
+#   Aufträge     finance5_sales_orders                            oe.pl?action=search;type=sales_order
 #   Rechnungen   ar_reports_invoices_credit_notes_ar_transactions ar.pl?action=search;nextsub=ar_transactions
 #   Buchungen    general_ledger_reports_journal                   gl.pl?action=search
 #   Bilanzen     reports_balance_sheet                            rp.pl?action=report;report=balance_sheet
 #   Erinnerungen productivity_reports_follow_ups                  fu.pl?action=search
 #
-# Zwei Abweichungen von 2013, beide vom Menü vorgegeben: Kunden und Angebote
-# zeigen auf Anlageformulare statt auf Listen, und die Kacheltexte folgen den
-# Knotnamen ('Artikel' statt 'Waren', 'Auftragsbestätigungen' statt 'Aufträge').
-# Was außerdem an der Bilanz-Kachel hängt, steht in
-# menus/user/70-finance5.yaml, Abschnitt 3.
+# Eine Abweichung von 2013 bleibt, und sie ist vom Menü vorgegeben: die Kachel
+# folgt dem Knotnamen, heisst also 'Artikel' und nicht 'Waren'. Was außerdem an
+# der Bilanz-Kachel hängt, steht in menus/user/70-finance5.yaml, Abschnitt 3.
 my @QUICKBAR_IDS = qw(
-  master_data_add_customer
+  master_data_reports_customers
   master_data_reports_articles
   warehouse_reports_warehouse_content
-  ar_add_quotation
-  ar_reports_sales_orders
+  ar_reports_quotations
+  finance5_sales_orders
   ar_reports_invoices_credit_notes_ar_transactions
   general_ledger_reports_journal
   reports_balance_sheet

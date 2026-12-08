@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 use strict;
 use utf8;
-use Test::More tests => 16;
+use Test::More tests => 18;
 
 use lib 't';
 use Support::TestSetup;
@@ -29,17 +29,21 @@ isa_ok($layout, 'SL::Layout::V3', 'erbt von der design40-Kette');
 
 can_ok($layout, qw(quickbar_nodes skin_open skin_close));
 
-# Die neun Kacheln zeigen auf bestehende Menü-Knoten, nicht auf eigene: jede ID
-# muss in menus/user/ vorkommen, was t/menu/finance5_menu.t prüft. Hier steht
-# die Liste, damit ein stiller Austausch auf einen Vertragsknoten auffällt.
+# Die neun Kacheln zeigen auf Menü-Knoten, nicht auf eigene URLs: acht IDs sind
+# bestehende Knoten, die neunte (finance5_sales_orders) legt diese Überlagerung
+# selbst an — Begründung in menus/user/70-finance5.yaml und
+# t/menu/finance5_menu.t. Jede ID muss in menus/user/ vorkommen, was
+# t/menu/finance5_menu.t prüft. Hier steht die Liste, damit ein stiller Austausch
+# auffällt, und weil die Kacheln wie 2013 Listen zeigen: master_data_add_customer
+# und ar_add_quotation waren Anlageformulare.
 is_deeply([ $layout->quickbar_nodes ],
-          [ qw(master_data_add_customer master_data_reports_articles
-               warehouse_reports_warehouse_content ar_add_quotation
-               ar_reports_sales_orders
+          [ qw(master_data_reports_customers master_data_reports_articles
+               warehouse_reports_warehouse_content ar_reports_quotations
+               finance5_sales_orders
                ar_reports_invoices_credit_notes_ar_transactions
                general_ledger_reports_journal reports_balance_sheet
                productivity_reports_follow_ups) ],
-  'neun Schnellzugriffs-IDs, jede ein bestehender Menü-Knoten');
+  'neun Schnellzugriffs-IDs, jede ein Menü-Knoten, jede eine Liste');
 
 # Die Leiste ist ein Unter-Layout und muss direkt nach CssMenu kommen: erst
 # Menü, dann Schnellzugriff (SL/Layout/Base.pm:93 verkettet in dieser Folge).
@@ -73,7 +77,11 @@ like($layout->post_content, qr{</div>\s*\z},
 # enthält auch das Menü (CssMenu), und dort stünden dieselben Links und
 # denselben Text ein zweites Mal — eine Prüfung auf $pre wäre also schon erfüllt,
 # wenn die Leiste einen fremden Text zeigte.
-my ($quickbar) = $pre =~ m{(<div class="finance5-quickbar".*?</div>)}s;
+#
+# Der Ausschnitt endet bei </ul> und nicht beim ersten </div>: die Liste enthält
+# die Kacheln, und jedes zusätzliche <div> in der Leiste — Task 5 gestaltet sie
+# erst — würde die übrigen Kacheln sonst aus dem Ausschnitt schneiden.
+my ($quickbar) = $pre =~ m{(<div class="finance5-quickbar".*?</ul>)}s;
 $quickbar //= '';
 
 # Die Leiste hängt im Ausgabestrom und beginnt ausgeklappt. Der Marker ist die
@@ -86,6 +94,18 @@ like($quickbar, qr{\A<div class="finance5-quickbar" data-f5-quickbar-collapsed="
 # Tastatur bedienbar ist.
 like($quickbar, qr{<button[^>]+class="finance5-quickbar-toggle"[^>]+aria-expanded="true"[^>]+aria-controls="finance5-quickbar-items"},
   'der Umschaltknopf ist ein Button mit aria-expanded und aria-controls');
+
+# Ohne JavaScript schaltete der Knopf nichts: das Partial liefert ihn mit
+# hidden, das Skript nimmt das Attribut beim Init. Die Liste bleibt ohne Skript
+# vollständig ausgeklappt, also ist hidden hier kein Weglassen von Inhalt,
+# sondern von einem toten Bedienelement.
+like($quickbar, qr{<button\b[^>]*\bhidden\b[^>]*>},
+  'der Umschaltknopf kommt versteckt aus dem Template, weil ohne JS niemand schaltet');
+
+# Kein title: der Linktext steht direkt in der Kachel, ein title mit demselben
+# Text war eine doppelte Auskunft, die der Browser überdies verzögert zeigt.
+unlike($quickbar, qr{<a\b[^>]*\btitle=},
+  'die Kacheln tragen kein title-Attribut neben ihrem Text');
 
 # Alle neun Kacheln, in der Reihenfolge der IDs, mit data-f5-id als Anker für
 # JS und Tests.

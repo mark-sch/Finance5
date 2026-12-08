@@ -70,7 +70,21 @@ is_deeply(\@alten_vertragsknoten, [],
 #     einer anderen Menüdatei tragen — sonst fängt dieselbe Prüfung von vorne
 #     an. Verglichen wird module plus params, also genau das, was href_for_node
 #     (SL/Menu.pm:221) zu einer Verlinkung macht.
+#
+#     Eine Ausnahme ist ausdrücklich gesetzt. finance5_sales_orders wiederholt
+#     die Adresse von ar_reports_sales_orders, weil 90-sales-order-intake.yaml
+#     dessen name: auf "Sales Order Confirmations" überschreibt und die
+#     Schnellzugriffsleiste dennoch wie 2013 "Aufträge" sagen soll, während sie
+#     Aufträge und nicht Bestätigungen auflistet. Die Ausnahme ist nach Knot-ID
+#     hinterlegt, nicht nach Route: die ID steht in der YAML, und die
+#     unten folgende Prüfung auf veraltete Einträge meldet sich, sobald der
+#     Knot verschwindet. Wer eine weitere Doppelroute anlegt, trägt sie hier
+#     ein — und begründet sie an der selben Stelle wie diese.
 {
+  my %erlaubte_duplikate = (
+    finance5_sales_orders => 'siehe menus/user/70-finance5.yaml, Abschnitt 3',
+  );
+
   my $route_fuer = sub {
     my ($knoten) = @_;
 
@@ -78,26 +92,69 @@ is_deeply(\@alten_vertragsknoten, [],
          . join('&', sort map { "$_=" . $knoten->{params}{$_} } keys %{ $knoten->{params} // {} });
   };
 
+  # route -> { datei, knoten }, erster Treffer zählt (Dateinamenreihenfolge)
   my %andere;
   for my $datei (sort glob('menus/user/*.yaml')) {
     next if $datei eq 'menus/user/70-finance5.yaml';
 
     my $daten = SL::YAML::LoadFile($datei) or die "$datei konnte nicht gelesen werden";
-    $andere{ $route_fuer->($_) } //= "$datei: $_->{id}" for @$daten;
+    for my $knoten (@$daten) {
+      $andere{ $route_fuer->($knoten) } //= { datei => $datei, knoten => $knoten };
+    }
   }
 
-  my $eigene    = SL::YAML::LoadFile('menus/user/70-finance5.yaml') or die;
-  my @duplikate;
+  my $eigene = SL::YAML::LoadFile('menus/user/70-finance5.yaml') or die;
 
+  my (%duplikate, @unerlaubte);
   for my $knoten (@$eigene) {
     next if !$knoten->{module} && !$knoten->{params} && !$knoten->{href};
 
     my $route = $route_fuer->($knoten);
-    push @duplikate, "$knoten->{id} == $andere{$route}" if $andere{$route};
+    next if !$andere{$route};
+
+    if ($erlaubte_duplikate{ $knoten->{id} }) {
+      $duplikate{ $knoten->{id} } = $andere{$route};
+    } else {
+      push @unerlaubte, "$knoten->{id} == $andere{$route}{datei}: $andere{$route}{knoten}{id}";
+    }
   }
 
-  is_deeply(\@duplikate, [],
-            'menus/user/70-finance5.yaml dupliziert keine Route eines bestehenden Knotens');
+  is_deeply(\@unerlaubte, [],
+            'keine Route dieser Überlagerung ist doppelt, außer auf der Whitelist');
+
+  # Die Whitelist ist Ausnahmeliste, nicht Vorrat: ein Eintrag ohne zugehörigen
+  # Knot deckt nichts mehr und muss weg.
+  is_deeply([ grep { !$duplikate{$_} } sort keys %erlaubte_duplikate ], [],
+            'jeder Whitelist-Eintrag dupliziert noch eine bestehende Route');
+
+  # 3e) Wer eine bestehende Adresse dupliziert, muss auch deren Zugriffsbedingung
+  #     tragen: SL::Menu macht einen Knot ohne access für jeden angemeldeten
+  #     Benutzer sichtbar (SL/Menu.pm:266), und die Leiste zeigt dann einen
+  #     Punkt, den das Menü dem Benutzer vorenthält. Verglichen wird die Menge
+  #     der Rechtsterme und nicht der String — "a | b" und "b|a" sind dieselbe
+  #     Bedingung.
+  my $rechte = sub {
+    my ($ausdruck) = @_;
+    return join('|', sort grep { length } map { s/^!+//r }
+                          split /[\s|&()]+/, $ausdruck // '');
+  };
+
+  my @andere_rechte;
+  for my $id (sort keys %duplikate) {
+    my $mein = $ids{$id} or die "Knoten $id fehlt im Menü";
+    my $original = $duplikate{$id}{knoten};
+    push @andere_rechte, "$id: '$mein->{access}' statt '$original->{access}'"
+      if $rechte->($mein->{access}) ne $rechte->($original->{access});
+  }
+
+  is_deeply(\@andere_rechte, [],
+            'der duplizierende Knot übernimmt die Zugriffsbedingung des Originals');
+
+  # 3f) Die Ausnahme existiert nur wegen der Beschriftung: trägt der Knot
+  #     dieselbe msgid wie das Original, ist er überflüssig und 3d darf ihn
+  #     nicht länger decken.
+  isnt($ids{finance5_sales_orders}{name}, $ids{ar_reports_sales_orders}{name},
+       'finance5_sales_orders beschriftet etwas anderes als der umbenannte Originalknoten');
 }
 
 # 4) Jeder Rechtbegriff, den die Überlagerung in einer access:-Bedingung nennt,

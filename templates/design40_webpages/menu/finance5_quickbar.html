@@ -1,13 +1,15 @@
 [% USE HTML %][% USE T8 %]
 [% IF entries.size %]
 <div class="finance5-quickbar" data-f5-quickbar-collapsed="false">
-  <button type="button" class="finance5-quickbar-toggle"
+  [%# hidden: ohne JavaScript schaltete der Knopf nichts. Das Skript entfernt
+      das Attribut, wenn es anhängt; die Liste bleibt ohne Skript ausgeklappt. %]
+  <button type="button" hidden class="finance5-quickbar-toggle"
           aria-expanded="true" aria-controls="finance5-quickbar-items">
     [% 'Show or hide the quick access bar' | $T8 %]
   </button>
   <ul id="finance5-quickbar-items">
     [% FOR e = entries %]
-    <li><a href="[% HTML.escape(e.href) %]" title="[% HTML.escape(e.name) %]"
+    <li><a href="[% HTML.escape(e.href) %]"
            data-f5-id="[% HTML.escape(e.id) %]">[% HTML.escape(e.name) %]</a></li>
     [% END %]
   </ul>

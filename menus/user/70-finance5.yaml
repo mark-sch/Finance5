@@ -2,8 +2,11 @@
 #
 # Passend zur Navigation des Legacy-Zweigs (Stand 2013, menus/erp.ini in
 # f5/legacy-2018.4.80). Knoten, die es bei Upstream schon gibt, werden nur
-# umbenannt, umgehängt oder mit einer Zugriffsbedingung versehen; nichts wird
-# doppelt angelegt, wo ein bestehender Knoten dieselbe Adresse schon bietet.
+# umbenannt, umgehängt oder mit einer Zugriffsbedingung versehen. Doppelt
+# angelegt wird eine Adresse nur, wo der bestehende Knoten einen anderen Namen
+# trägt, als die 2013er Oberfläche zeigen soll — bislang genau einmal,
+# finance5_sales_orders; siehe Abschnitt 3 und die Whitelist in
+# t/menu/finance5_menu.t (Prüfung 3d).
 #
 # SL::Menu liest menus/user/*.yaml in Dateinamenreihenfolge und lässt spätere
 # Dateien frühere IDs überschreiben (SL/Menu.pm:64, _merge): Einzelschlüssel
@@ -75,32 +78,63 @@
   order: 250
   access: shop_order | shop_part_edit
 
-# --- 3) Die Ziele der Schnellzugriffsleiste sind bestehende Knoten.
+# --- 3) Die Ziele der Schnellzugriffsleiste, und der eine Knot, den sie kostet.
 #
 #     SL::Layout::Finance5->quickbar_nodes nennt neun Menü-IDs, eine je Kachel
-#     des Legacy-Zweigs. Keine davon ist ein eigener Knot dieser Datei: 4.1.1
-#     bietet alle neun Adressen schon an, und ein zweiter Knot auf derselben
-#     Adresse wäre ein zweiter, gleichlautender Eintrag für denselben Benutzer.
-#     Die Kacheln zeigen deshalb auf die bestehenden IDs — Route, Beschriftung
-#     und Zugriffsrecht bleiben die des Menüs. Die Zuordnung Kachel → Knot steht
+#     des Legacy-Zweigs. Acht davon sind bestehende Knoten: 4.1.1 bietet diese
+#     Adressen schon an, und ein zweiter Knot auf derselben Adresse wäre ein
+#     zweiter, gleichlautender Eintrag für denselben Benutzer. Die Kacheln zeigen
+#     deshalb auf die bestehenden IDs — Route, Beschriftung und Zugriffsrecht
+#     bleiben die des Menüs. Die Zuordnung Kachel → Knot steht
 #     in SL/Layout/Finance5.pm, damit Liste und Begründung zusammen bleiben.
 #
-#     Drei Folgen, alle hingenommen:
+#     Die neunte Adresse, Verkaufsaufträge, hat der Leiste einen eigenen Knot
+#     abverlangt (finance5_sales_orders unten). Begründung:
+#
+#     - Upstreams Knot ar_reports_sales_orders trägt genau diese Adresse
+#       (oe.pl?action=search&type=sales_order), heißt aber nicht mehr "Aufträge":
+#       menus/user/90-sales-order-intake.yaml überschreibt seinen name: auf
+#       "Sales Order Confirmations", und spätere Dateien gewinnen
+#       (SL/Menu.pm:64). Die Umbenennung gilt der Dokumentklasse im ganzen
+#       Verkaufszweig, nicht dieser einen Verlinkung.
+#     - Die Leiste übernimmt Beschriftungen aus dem Menü. Bliebe sie auf
+#       ar_reports_sales_orders, hieße die 2013er Kachel "Aufträge"
+#       "Auftragsbestätigungen" — ein Text, der dort falsch ist, weil die
+#       Adresse Aufträge und nicht Bestätigungen auflistet.
+#     - Der msgid "Sales Orders" existiert schon und heißt in locale/de/all
+#       "Aufträge"; es braucht keine neue Übersetzung.
+#
+#     access: ist nicht weggelassen, sondern wörtlich von ar_reports_sales_orders
+#     übernommen. Ein Knot ohne Bedingung ist für jeden angemeldeten Benutzer
+#     sichtbar (SL/Menu.pm:266), die Kachel würde also Aufträge zeigen, die das
+#     Menü dem Benutzer vorenthält — genau das widersagt der Idee, die Leiste aus
+#     Menü-IDs zu bauen. t/menu/finance5_menu.t vergleicht beide Bedingungen.
+#
+#     Zwei Folgen, hingenommen:
 #
 #     - "Waren" heißt im Menü "Artikel" und trägt wie Upstream das
 #       Suchparameter searchitems=article. Der Parameter ist ein Carry-Along des
 #       Suchformulars (SL/IC.pm:327-330 wirkt nur in der Schnellsuche), die
 #       Adresse ist dieselbe.
-#     - "Aufträge" folgt dem Upstream-Namen. menus/user/90-sales-order-intake.yaml
-#       überschreibt die Beschriftung dieses Knots auf "Sales Order Confirmations"
-#       ("Auftragsbestätigungen"), weil dieselbe Dokumentklasse dort umbenannt
-#       wird. Die Kachel zeigt, was das Menü zeigt.
 #     - "Bilanzen" hängt wie 2013 unter Berichte und nicht unter
 #       Finanzbuchhaltung. Upstreams Knot setzt client/feature_balance voraus
 #       (menus/user/00-erp.yaml, Knot reports_balance_sheet); der Schalter ist
 #       per Vorgabe an (sql/Pg-upgrade2/defaults_add_features.sql), und ein Mandant
 #       ohne ihn hat keinen Bilanzbericht — die Kachel verschwindet dann zu Recht.
 #
-#     Ein eigener Knot bliebe nur, wenn eine Adresse das Menü nicht bietet. Das
-#     ist hier nicht der Fall; t/menu/finance5_menu.t prüft die Existenz der
-#     neun IDs und dass diese Datei keine Upstream-Adresse dupliziert.
+#     Der neue Knot steht im Zweig "Berichte" des Verkaufs direkt hinter dem
+#     duplizierten (order 310 gegen 300), derselbe Benutzer sieht dort also zwei
+#     Punkte mit zwei verschiedenen Namen auf derselben Adresse. Das ist der
+#     Preis für die 2013er Beschriftung und in t/menu/finance5_menu.t als
+#     einzige Ausnahme einer Doppelroute hinterlegt; jede weitere lässt den Test
+#     fallen. Die Prüfung prüft außerdem die Existenz aller neun IDs.
+- parent: ar_reports
+  id: finance5_sales_orders
+  name: Sales Orders
+  icon: report_sales_orders
+  order: 310
+  access: sales_order_edit | sales_order_view
+  module: oe.pl
+  params:
+    action: search
+    type: sales_order
