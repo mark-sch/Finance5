@@ -247,7 +247,7 @@ Erwartet: genau eine geänderte Datei — `style.css`. `main.css` ist ein Symlin
 ```bash
 perl -I. t/css/finance5_theme.t
 ```
-Erwartet: `1..5`, fünf `ok`, Exit-Code 0.
+Erwartet: `1..11`, elf `ok`, Exit-Code 0.
 
 - [ ] **Step 7: Hautseite im Browser prüfen**
 
@@ -901,12 +901,23 @@ Umfang wie entschieden: Rahmen, Menü und Masken. Tabellen bleiben inhaltlich br
 #!/usr/bin/perl
 use strict;
 use utf8;
+use FindBin;
+use File::Spec;
 use Test::More tests => 6;
 
-sub slurp { my ($p) = @_; open my $fh, '<:encoding(utf8)', $p or die "$p: $!"; local $/; <$fh> }
+my $root = File::Spec->catdir($FindBin::Bin, File::Spec->updir, File::Spec->updir);
+my $less_dir = File::Spec->catdir($root, 'public', 'css', 'design40', 'less');
 
-my $less  = slurp('public/css/design40/less/finance5/responsive.less');
-my $built = slurp('public/css/design40/style.css');
+sub slurp {
+  my ($p) = @_;
+  return undef unless -f $p;
+  open my $fh, '<:encoding(utf8)', $p or die "$p: $!";
+  local $/;
+  return <$fh>;
+}
+
+my $less  = slurp(File::Spec->catfile($less_dir, 'finance5', 'responsive.less'));
+my $built = slurp(File::Spec->catfile($root, 'public', 'css', 'design40', 'style.css'));
 
 my @breakpoints = $less =~ /\(max-width:\s*(\d+)px\)|\(min-width:\s*(\d+)px\)/g;
 my %seen = map { $_ => 1 } grep { $_ } @breakpoints;
@@ -916,7 +927,12 @@ ok($seen{767},  'Breakpoint 767px vorhanden');
 ok($seen{1023}, 'Breakpoint 1023px vorhanden');
 like($less, qr/finance5-nav-toggle/,      'Menüknopf ist definiert');
 like($less, qr/finance5-table-scroll/,    'Tabellen-Scrollcontainer ist definiert');
-like($built, qr/finance5-nav-toggle/,     'Menüknopf ist im gebauten CSS enthalten');
+
+# Gebautes CSS: index() statt like(), und ein Muster, das im Minifier wirklich
+# so vorkommt. like() auf der 153 KB langen Einzelzeile würde im Fehlschlag
+# die ganze Datei ausschütten.
+ok(defined $built && index($built, '.finance5-skin .finance5-nav-toggle{') >= 0,
+   'Menüknopf ist im gebauten CSS enthalten');
 ```
 
 - [ ] **Step 2: Scheitern bestätigen**
@@ -1011,9 +1027,15 @@ Ist dort schon etwas, die eigene Regel darauf aufbauen statt doppelt zu setzen.
 
 ```bash
 cd public/css/design40/less && npx --yes -p less -p less-plugin-clean-css lessc --clean-css=--advanced style.less ../style.css && cd ../../..
-perl -I. t/css/finance5_responsive.t
+PERL5LIB="$HOME/perl5/lib/perl5" perl -I. t/css/finance5_responsive.t
 ```
 Erwartet: `1..6`, sechs `ok`.
+
+Vor dem Bauen und nach dem Bauen jeweils den Nadeltext der gebauten Datei ansehen
+(`grep -o '\.finance5-skin \.finance5-nav-toggle{[^}]*}' public/css/design40/style.css`).
+Der Test prüft eine Zeichenkette aus der minifizierten Ausgabe; weicht der Minifier
+ab, ist die Kette in `t/css/finance5_responsive.t` anzupassen — nicht die Regel in
+`responsive.less` verbiegen, nur damit der Test grün wird.
 
 - [ ] **Step 6: Geräteprüfung im Browser**
 
