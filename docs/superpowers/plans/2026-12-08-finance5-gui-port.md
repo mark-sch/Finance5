@@ -10,6 +10,11 @@
 
 ## Global Constraints
 
+- **Perl-Umgebung auf node01:** die Entwickler-Abhängigkeiten (`Sys::CPU`,
+  `Test::Exception`, `Thread::Simple`, …) liegen benutzerlokal in `~/perl5`, nicht
+  systemweit, und kein Shell-Profile setzt `PERL5LIB`. Jeder Testlauf braucht deshalb
+  den Präfix `PERL5LIB="$HOME/perl5/lib/perl5"` — ohne ihn scheitern Suiten mit
+  `Can't locate ... in @INC`, was wie ein Fachfehler aussieht, aber keiner ist.
 - Arbeitsverzeichnis: `/home/mark/git/kivitendo-erp`, Zweig `master`. Upstream wird mit `git merge upstream/master` geholt, nie umgekehrt.
 - **Keine Upstream-Quelldatei wird für das Design umgeschrieben**, außer den zwei ausdrücklich dafür vorgesehenen Hooks `public/css/design40/less/custom.less` und `custom_less_variables.less`. Jede andere Änderung an einer Upstream-Datei braucht einen eigenen Commit mit Begründung.
 - Neue Dateien sind konfliktfrei und bevorzugt: `SL/Layout/Finance5.pm`, `SL/Layout/Finance5/*.pm`, `public/css/design40/less/finance5/*.less`, `templates/design40_webpages/menu/finance5_*.html`, `public/js/kivi.Finance5*.js`, `tests unter t/`.
@@ -99,7 +104,8 @@ Der Finance5-Look wird ausschließlich über die beiden Upstream-Hooks eingebund
 - Modify: `public/css/design40/less/custom_less_variables.less` (am Dateiende)
 - Modify: `public/css/design40/less/custom.less` (am Dateiende)
 - Create: `t/css/finance5_theme.t`
-- Modify: `public/css/design40/style.css`, `public/css/design40/main.css` (generiert, committen wie Upstream)
+- Modify: `public/css/design40/style.css` (generiert, committen wie Upstream;
+  `main.css` im selben Ordner ist ein Symlink darauf und ändert sich nicht mit)
 
 **Interfaces:**
 - Produces: die LESS-Variablen `@f5-primary`, `@f5-primary-dark`, `@f5-page-bg`, `@f5-nav-width`, `@f5-content-max-width`; alle folgenden Tasks referenzieren genau diese Namen.
@@ -1135,11 +1141,19 @@ Zeile 9 und 10 sind die Regressionssicherung für die Arbeiten, die vor diesem P
 - [ ] **Step 3: Alle Testsuiten laufen lassen**
 
 ```bash
-perl t/test.pl t/css t/layout t/menu t/controllers
+export PERL5LIB="$HOME/perl5/lib/perl5"
+perl t/test.pl t/css/*.t t/layout/*.t t/menu/*.t t/controllers/finance5_year_preselect.t
 perl t/test.pl t/db_helper/price_tax_calculator.t t/db_helper/zugferd_data.t
 perl t/test.pl t/001compile.t t/004template.t
 ```
-Erwartet: `Result: PASS` in jeder Zeile, außer den in Task 0 festgehaltenen Vorbestehenden.
+Erwartet: `Result: PASS` in jeder Zeile. Verzeichnisse als Argument funktionieren **nicht** —
+`perl t/test.pl t/css` bricht mit Exit 21, weil TAP::Harness das Verzeichnis als Datei
+auszuführen versucht. Immer Glob-Form benutzen.
+
+Zustand beachten: ein einzelner Lauf ohne `t/000setup_database.t` zuvor kann nach
+vorangegangenen Läufen scheitern (etwa `t/secrets.t` mit doppeltem Schlüsselwert).
+Im Zweifel erst das Setup laufen lassen und erneut prüfen, bevor ein Fehlschlag
+einem Task angelastet wird.
 
 - [ ] **Step 4: Daten- und Konfliktprüfung vor dem Push**
 
