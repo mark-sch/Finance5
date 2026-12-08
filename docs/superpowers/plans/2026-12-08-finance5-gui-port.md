@@ -283,7 +283,7 @@ git commit -m "Design40: Finance5-Theme über die LESS-Hooks einbinden"
 #!/usr/bin/perl
 use strict;
 use utf8;
-use Test::More tests => 6;
+use Test::More tests => 8;
 
 use lib 't';
 use Support::TestSetup;
@@ -313,6 +313,14 @@ like($layout->skin_open,  qr{<div class="finance5-skin">},
   'Hautklasse wird als Wrapper geöffnet');
 like($layout->skin_close, qr{</div>\s*\z},
   'Wrapper wird wieder geschlossen');
+
+# Die beiden Überschreibungen sind das Einzige, was die Hautklasse überhaupt
+# in eine Antwort bringt. Ohne diese Prüfungen könnte man sie löschen und alle
+# Tests blieben grün.
+like($layout->pre_content,  qr{\A\s*<div class="finance5-skin">},
+  'pre_content öffnet den Wrapper vor der Kette');
+like($layout->post_content, qr{</div>\s*\z},
+  'post_content schließt den Wrapper hinter der Kette');
 ```
 
 Bewusst **kein** `static_stylesheets`-Test auf `finance5.css`: nachgeprüft über
@@ -429,10 +437,14 @@ Rahmen der alten Oberfläche betreffen; Einbindung in `custom.less` direkt hinte
 dem Theme-Import:
 
 ```less
-// Rahmen der alten Oberfläche: Inhaltsbreite und Kopfzeilenabstand.
+// Rahmen der alten Oberfläche: Kopfzeile in Navigationsblau,
+// Inhaltsabstand. Nachgeprüfte Selektorform: die Markup-Ausgabe ist
+// <div id="frame-header"> (templates/design40_webpages/menu/header.html:5),
+// und Upstream styelt sie über die ID (scaffolding.less:57,
+// menu_frame_header.less:24). Ein Selektor .frame-header griff ins Leere.
 .finance5-skin {
   #content { padding-top: .6em; }
-  .frame-header { background-color: @f5-primary; }
+  #frame-header { background-color: @f5-primary; }
 }
 ```
 
@@ -443,16 +455,17 @@ und in `custom.less`:
 
 CSS neu bauen wie in Task 1 Schritt 5, und — das ist die Regel aus
 `finance5/README.md` — den Nachweis im gebauten Stand **direkt hier** erweitern,
-sonst ist der Schritt nicht abgeschlossen: in `t/css/finance5_theme.t` eine
-weitere Nadel für `.finance5-skin #content{padding-top:.6em}` aufnehmen, mit
-`index()` wie bei den anderen beiden. Erst danach `style.css` committen.
+sonst ist der Schritt nicht abgeschlossen: in `t/css/finance5_theme.t` Nadeln für
+`.finance5-skin #content{padding-top:.6em}` **und** für
+`.finance5-skin #frame-header{background-color:#1b3f77}` aufnehmen, mit `index()`
+wie bei den anderen. Erst danach `style.css` committen.
 
 - [ ] **Step 6: Test besteht**
 
 ```bash
 perl -I. -Imodules/override t/layout/finance5_dispatcher.t
 ```
-Erwartet: `1..6`, sechs `ok`.
+Erwartet: `1..8`, acht `ok`.
 
 - [ ] **Step 7: Compile-, Struktur- und Sichtbarkeitstest**
 
@@ -498,9 +511,17 @@ Der Task ist bewusst abgetrennt, weil er zwei Upstream-Dateien berührt und daf�
 eine eigene Begründung im Commit braucht.
 
 **Files:**
-- Modify: `SL/Controller/Admin.pm` (Menüstil-Auswahl)
-- Modify: `templates/design40_webpages/am/config.html` (Auswahlliste im Masken-Template)
+- Modify: `SL/Controller/Admin.pm` (Menüstil-Auswahl, Zeile 539)
+- Modify: `templates/design40_webpages/am/config.html` (hartgeschriebene Optionsliste, Zeilen 120-124)
 - Create: `t/controllers/finance5_menustyle_choice.t`
+
+Nachgeprüfte Abgrenzung: `templates/design40_webpages/admin/edit_user.html:78`
+bezieht die Auswahl aus `all_menustyles` und braucht keine Änderung. Und: die
+Hautklasse wirkt nur zusammen mit `stylesheet = design40`, weil
+`SL/Layout/Design40Switch.pm:6-20` Templates und CSS-Fallback an diesen Wert
+bindet. Ein Benutzer mit `menustyle = finance5` und einem anderen Stylesheet
+bekommt die Kette ohne das Theme. Dieser Task soll die beiden Felder deshalb
+gekoppelt anbieten oder deutlich warnen — das ist Teil seiner Abnahme.
 
 **Interfaces:**
 - Consumes: `SL::Layout::Finance5` (Task 2), registriert in `SL/Layout/Dispatcher.pm`.
@@ -675,6 +696,11 @@ is_deeply([ sort { $seen{$a} <=> $seen{$b} } grep { exists $seen{$_} } @expected
           \@expected, 'alle alten Top-Level vorhanden, Reihenfolge wie 2013');
 
 # 2) Die Schnellzugriffs-IDs müssen existieren, sonst bleibt die Leiste leer.
+#    Pflichtprüfung, nicht optional: sechs der neun IDs aus
+#    SL/Layout/Finance5.pm (part_list, sales_order_list, invoice_list, gl_list,
+#    balance_sheet_report, follow_up_list) gibt es in menus/user/ noch nicht —
+#    sie entstehen erst hier. Fällt diese Prüfung weg, baut Task 4 sechs
+#    tote Kacheln.
 require SL::Layout::Finance5;
 my %ids = map { $_->{id} => $_ } $menu->nodes;
 my @missing = grep { !$ids{$_} } SL::Layout::Finance5->quickbar_nodes;
