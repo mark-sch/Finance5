@@ -398,7 +398,7 @@ Erwartet: `syntax OK`, Compile-Suite ohne neuen Fehlschlag gegenüber der in Tas
 - [ ] **Step 8: Commit**
 
 ```bash
-git add SL/Layout/Finance5.pm modules/override/SL/Layout/Dispatcher.pm \
+git add SL/Layout/Finance5.pm SL/Layout/Dispatcher.pm \
         t/layout/finance5_dispatcher.t public/css/design40
 git commit -m "Layout: dünne Finance5-Klasse auf design40-Kette registrieren"
 ```
