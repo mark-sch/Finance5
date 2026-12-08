@@ -128,7 +128,7 @@ sub slurp { my ($p) = @_; open my $fh, '<:encoding(utf8)', $p or die "$p: $!"; l
 my $custom = slurp("$less/custom.less");
 my $vars   = slurp("$less/custom_less_variables.less");
 
-like($custom, qr{@import\s+'finance5/theme\.less'},  'custom.less bindet das Finance5-Paket ein');
+like($custom, qr{\@import\s+'finance5/theme\.less'},  'custom.less bindet das Finance5-Paket ein');
 like($vars,   qr{\@f5-primary\s*:},                   'Finance5-Variablen sind definiert');
 
 ok(-f "$less/finance5/theme.less", 'Theme-Datei existiert');
