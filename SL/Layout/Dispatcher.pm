@@ -10,6 +10,7 @@ use SL::Layout::V3;
 use SL::Layout::Javascript;
 use SL::Layout::Material;
 use SL::Layout::MobileLogin;
+use SL::Layout::Finance5;
 
 sub new {
   my ($class, %params) = @_;
@@ -17,6 +18,7 @@ sub new {
   return SL::Layout::Classic->new    if $params{style} eq 'old';
   return SL::Layout::V3->new         if $params{style} eq 'v3';
   return SL::Layout::Javascript->new if $params{style} eq 'neu';
+  return SL::Layout::Finance5->new if $params{style} eq 'finance5';
   return SL::Layout::Admin->new      if $params{style} eq 'admin';
   return SL::Layout::AdminLogin->new if $params{style} eq 'admin_login';
   return SL::Layout::Login->new      if $params{style} eq 'login';

@@ -3,7 +3,7 @@ use strict;
 use utf8;
 use FindBin;
 use File::Spec;
-use Test::More tests => 11;
+use Test::More tests => 12;
 
 # Die Datei liegt zwei Ebenen unter der Wurzel (t/css/), also zwei Aufwärts.
 my $root = File::Spec->catdir($FindBin::Bin, File::Spec->updir, File::Spec->updir);
@@ -49,6 +49,12 @@ ok(built_contains('.finance5-skin{background-color:#eef1f6}'),
    'gebautes CSS enthält den aufgelösten Seitenhintergrund');
 ok(built_contains('.finance5-skin a{color:#1b3f77}'),
    'gebautes CSS enthält die aufgelöste Linkfarbe');
+
+# Die Rahmenregeln aus finance5/finance5.less erreichen das gebaute CSS nur
+# über den Import in custom.less. Die Nadel belegt beides, und sie fällt auf,
+# wenn ein Folgetask LESS ändert, ohne style.css nachzubauen.
+ok(built_contains('.finance5-skin #content{padding-top:.6em}'),
+   'gebautes CSS enthält den aufgelösten Kopfzeilenabstand des Wrappers');
 
 my $readme = slurp(File::Spec->catfile($less, 'finance5', 'README.md'));
 ok(defined $readme, 'README mit Buildweg existiert');
