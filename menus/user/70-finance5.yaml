@@ -75,118 +75,32 @@
   order: 250
   access: shop_order | shop_part_edit
 
-# --- 3) Ziele der Schnellzugriffsleiste.
+# --- 3) Die Ziele der Schnellzugriffsleiste sind bestehende Knoten.
 #
-#     SL::Layout::Finance5->quickbar_nodes nennt neun Menü-IDs. Sieben davon
-#     bietet 4.1.1 unter anderem Namen tiefer im Baum an; die Adressen sind
-#     hier wörtlich von diesen Upstream-Knoten übernommen, die Bezeichnungen
-#     folgen den Legacy-Blöcken aus menus/erp.ini. Sechs davon hängen am
-#     Top-Level ihrer Abteilung, direkt vor deren Berichte-Untermenü; nur der
-#     Bilanz-Knoten weicht ab (Begründung dort). So bleibt jede Adresse zwar
-#     mehrfach im Baum, aber kein zweiter gleichlautender Eintrag erscheint im
-#     selben Untermenü.
-
-# Herkunft: [Master Data--Reports--Parts]  module=ic.pl  action=search
-#           searchitems=part               ACCESS=part_service_assembly_details
-# Adresse belegt durch den Upstream-Knoten master_data_reports_articles,
-# dort mit searchitems: article; SL/IC.pm:329 kennt 'part' als gültige Auswahl.
-- parent: master_data
-  id: part_list
-  name: Parts
-  order: 950
-  access: part_service_assembly_details
-  module: ic.pl
-  params:
-    action: search
-    searchitems: part
-
-# Herkunft: [AR--Reports--Sales Orders]  module=oe.pl  action=search
-#           type=sales_order             ACCESS=sales_order_edit
-# Adresse belegt durch den Upstream-Knoten ar_reports_sales_orders.
-- parent: ar
-  id: sales_order_list
-  name: Sales Orders
-  order: 860
-  access: sales_order_edit | sales_order_view
-  module: oe.pl
-  params:
-    action: search
-    type: sales_order
-
-# Herkunft: [AR--Reports--Invoices, Credit Notes & AR Transactions]
-#           module=ar.pl  action=search  nextsub=ar_transactions
-#           ACCESS=invoice_edit
-# Adresse und Zugriffsbedingung übernimmt der Knot wörtlich vom
-# Upstream-Knoten ar_reports_invoices_credit_notes_ar_transactions, dessen
-# vieter Term (state/has_employee_project_invoices) projektbeauftragte
-# Benutzer zusätzlich durchlässt.
-- parent: ar
-  id: invoice_list
-  name: Invoices, Credit Notes & AR Transactions
-  order: 870
-  access: invoice_edit | sales_invoice_view | sales_all_edit | state/has_employee_project_invoices
-  module: ar.pl
-  params:
-    action: search
-    nextsub: ar_transactions
-
-# Herkunft: [Warehouse--Reports--Warehouse content]  module=wh.pl
-#           action=report  ACCESS=warehouse_contents | warehouse_management
-# Adresse belegt durch den Upstream-Knoten warehouse_reports_warehouse_content.
-# Das Legacy-Schnellzugriff-Ziel (wh.pl?action=generate_report in
-# SL/Layout/Finance5.pm des Zweigs f5/legacy-2018.4.80) ist dasselbe
-# Reportformular, nur direkt aufgerufen.
-- parent: warehouse
-  id: warehouse_report
-  name: Warehouse content
-  order: 490
-  access: warehouse_contents | warehouse_management
-  module: wh.pl
-  params:
-    action: report
-
-# Herkunft: [General Ledger--Reports--Journal]  module=gl.pl  action=search
-#           ACCESS=general_ledger
-# Adresse belegt durch den Upstream-Knoten general_ledger_reports_journal.
-- parent: general_ledger
-  id: gl_list
-  name: Journal
-  order: 490
-  access: general_ledger | gl_transactions
-  module: gl.pl
-  params:
-    action: search
-
-# Herkunft: [Reports--Balance Sheet]  module=rp.pl  action=report
-#           report=balance_sheet     ACCESS=report
-# Adresse belegt durch den Upstream-Knoten reports_balance_sheet.
-# Anderer Platz als 2013: der Upstream-Knoten hängt an reports, verlangt aber
-# zusätzlich client/feature_balance und fehlt Mandanten ohne diese Einstellung
-# völlig. Der Knot der Leiste darf nicht von einem Zufall der
-# Mandanteneinstellung abhängen, also liegt er bei "Finanzbuchhaltung" neben
-# dem Jahresabschluss und bleibt allein an das Berichterecht geknüpft.
-# order 492, nicht 495: 495 belegt upstreams pay_posting_import, und
-# SL::Menu sortiert mit einem nicht dokumentiert stabilen numerischen Sort
-# (SL/Menu.pm:135), ein Gleichstand wäre also Auslegungssache. 492 lässt die
-# beiden Schnellzugriffs-Knoten beieinander (gl_list 490, hier 492) und vor
-# den Upstream-Einträgen ab 495.
-- parent: general_ledger
-  id: balance_sheet_report
-  name: Balance Sheet
-  order: 492
-  access: report
-  module: rp.pl
-  params:
-    action: report
-    report: balance_sheet
-
-# Herkunft: [Productivity--Reports--Follow-Ups]  module=fu.pl  action=search
-# Adresse belegt durch den Upstream-Knoten productivity_reports_follow_ups.
-- parent: productivity
-  id: follow_up_list
-  name: Follow-Ups
-  order: 390
-  access: productivity
-  module: fu.pl
-  params:
-    action: search
+#     SL::Layout::Finance5->quickbar_nodes nennt neun Menü-IDs, eine je Kachel
+#     des Legacy-Zweigs. Keine davon ist ein eigener Knot dieser Datei: 4.1.1
+#     bietet alle neun Adressen schon an, und ein zweiter Knot auf derselben
+#     Adresse wäre ein zweiter, gleichlautender Eintrag für denselben Benutzer.
+#     Die Kacheln zeigen deshalb auf die bestehenden IDs — Route, Beschriftung
+#     und Zugriffsrecht bleiben die des Menüs. Die Zuordnung Kachel → Knot steht
+#     in SL/Layout/Finance5.pm, damit Liste und Begründung zusammen bleiben.
+#
+#     Drei Folgen, alle hingenommen:
+#
+#     - "Waren" heißt im Menü "Artikel" und trägt wie Upstream das
+#       Suchparameter searchitems=article. Der Parameter ist ein Carry-Along des
+#       Suchformulars (SL/IC.pm:327-330 wirkt nur in der Schnellsuche), die
+#       Adresse ist dieselbe.
+#     - "Aufträge" folgt dem Upstream-Namen. menus/user/90-sales-order-intake.yaml
+#       überschreibt die Beschriftung dieses Knots auf "Sales Order Confirmations"
+#       ("Auftragsbestätigungen"), weil dieselbe Dokumentklasse dort umbenannt
+#       wird. Die Kachel zeigt, was das Menü zeigt.
+#     - "Bilanzen" hängt wie 2013 unter Berichte und nicht unter
+#       Finanzbuchhaltung. Upstreams Knot setzt client/feature_balance voraus
+#       (menus/user/00-erp.yaml, Knot reports_balance_sheet); der Schalter ist
+#       per Vorgabe an (sql/Pg-upgrade2/defaults_add_features.sql), und ein Mandant
+#       ohne ihn hat keinen Bilanzbericht — die Kachel verschwindet dann zu Recht.
+#
+#     Ein eigener Knot bliebe nur, wenn eine Adresse das Menü nicht bietet. Das
+#     ist hier nicht der Fall; t/menu/finance5_menu.t prüft die Existenz der
+#     neun IDs und dass diese Datei keine Upstream-Adresse dupliziert.

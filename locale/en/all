@@ -3894,6 +3894,7 @@ $self->{texts} = {
   'Show old dunnings'           => '',
   'Show only marked as paid invoices' => '',
   'Show only not mailed invoices' => '',
+  'Show or hide the quick access bar' => '',
   'Show order'                  => '',
   'Show overdue purchase orders...' => '',
   'Show overdue requests for quotations...' => '',

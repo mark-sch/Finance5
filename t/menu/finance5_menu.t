@@ -42,14 +42,63 @@ is_deeply([ sort map { $_->{id} } @tops ], [ sort(@expected, qw(develop webshop)
           'genau die dreizehn erwarteten Top-Level, kein zusätzliches Tab');
 
 # 3) Die Schnellzugriffs-IDs müssen existieren, sonst bleibt die Leiste leer.
-#    Pflichtprüfung, nicht optional: sieben der neun IDs aus
-#    SL/Layout/Finance5.pm (part_list, warehouse_report, sales_order_list,
-#    invoice_list, gl_list, balance_sheet_report, follow_up_list) gab es in
-#    menus/user/ vorher nicht — sie entstehen in menus/user/70-finance5.yaml.
-#    Fällt diese Prüfung weg, baut Task 4 tote Kacheln.
+#    Pflichtprüfung, nicht optional: alle neun IDs in SL/Layout/Finance5.pm sind
+#    Knoten anderer Menüdateien — 4.1.1 selbst oder 10-*/90-*. Benennt oder
+#    entfernt Upstream einen davon, baut die Leiste ersatzlos eine tote Kachel
+#    weniger, und hier fällt das auf.
 require SL::Layout::Finance5;
 my @missing = grep { !$ids{$_} } SL::Layout::Finance5->quickbar_nodes;
 is_deeply(\@missing, [], 'alle Schnellzugriffs-IDs sind im Menü vorhanden');
+
+# 3b) Dieselbe Liste darf keine ID zweimal nennen, sonst hinge dieselbe Kachel
+#     zweimal in der Leiste.
+my @kacheln   = SL::Layout::Finance5->quickbar_nodes;
+my %einmalige = map { $_ => 1 } @kacheln;
+is(scalar @kacheln, scalar keys %einmalige,
+   'die Schnellzugriffsliste nennt verschiedene IDs');
+
+# 3c) Step 0 aus Task 4: die sieben Vertragsknoten aus Task 3 durften nicht
+#     bleiben, weil jeder von ihnen die Adresse eines bestehenden Upstream-
+#     Knotens wiederholte — derselbe Benutzer sähe denselben Punkt zweimal.
+my @alten_vertragsknoten =
+  grep { $ids{$_} } qw(part_list warehouse_report sales_order_list invoice_list
+                       gl_list balance_sheet_report follow_up_list);
+is_deeply(\@alten_vertragsknoten, [],
+          'die duplizierenden Vertragsknoten aus Task 3 sind gestrichen');
+
+# 3d) Und keine Adresse dieser Überlagerung darf eine Route eines Knotens aus
+#     einer anderen Menüdatei tragen — sonst fängt dieselbe Prüfung von vorne
+#     an. Verglichen wird module plus params, also genau das, was href_for_node
+#     (SL/Menu.pm:221) zu einer Verlinkung macht.
+{
+  my $route_fuer = sub {
+    my ($knoten) = @_;
+
+    return ($knoten->{href} // $knoten->{module} // 'controller.pl') . '?'
+         . join('&', sort map { "$_=" . $knoten->{params}{$_} } keys %{ $knoten->{params} // {} });
+  };
+
+  my %andere;
+  for my $datei (sort glob('menus/user/*.yaml')) {
+    next if $datei eq 'menus/user/70-finance5.yaml';
+
+    my $daten = SL::YAML::LoadFile($datei) or die "$datei konnte nicht gelesen werden";
+    $andere{ $route_fuer->($_) } //= "$datei: $_->{id}" for @$daten;
+  }
+
+  my $eigene    = SL::YAML::LoadFile('menus/user/70-finance5.yaml') or die;
+  my @duplikate;
+
+  for my $knoten (@$eigene) {
+    next if !$knoten->{module} && !$knoten->{params} && !$knoten->{href};
+
+    my $route = $route_fuer->($knoten);
+    push @duplikate, "$knoten->{id} == $andere{$route}" if $andere{$route};
+  }
+
+  is_deeply(\@duplikate, [],
+            'menus/user/70-finance5.yaml dupliziert keine Route eines bestehenden Knotens');
+}
 
 # 4) Jeder Rechtbegriff, den die Überlagerung in einer access:-Bedingung nennt,
 #    muss der Auth-Schicht bekannt sein. SL::Auth::check_right (SL/Auth.pm:
