@@ -701,7 +701,7 @@ is_deeply([ sort { $seen{$a} <=> $seen{$b} } grep { exists $seen{$_} } @expected
           \@expected, 'alle alten Top-Level vorhanden, Reihenfolge wie 2013');
 
 # 2) Die Schnellzugriffs-IDs müssen existieren, sonst bleibt die Leiste leer.
-#    Pflichtprüfung, nicht optional: sechs der neun IDs aus
+#    Pflichtprüfung, nicht optional: sieben der neun IDs aus
 #    SL/Layout/Finance5.pm (part_list, sales_order_list, invoice_list, gl_list,
 #    balance_sheet_report, follow_up_list) gibt es in menus/user/ noch nicht —
 #    sie entstehen erst hier. Fällt diese Prüfung weg, baut Task 4 sechs
@@ -765,7 +765,9 @@ Erwartet: Prüfung 2 FAIL (Schnellzugriffs-IDs fehlen) und Prüfung 3 FAIL beim 
   order: 150
 ```
 
-Zu Abschnitt 3: die Liste der wirklich fehlenden Einträge kommt aus Schritt 1. Pro fehlendem Eintrag ein Block nach dem Muster oben, `id` mit Präfix `finance5_`, `name` aus dem Legacy-Schlüssel, `module`/`params` unverändert aus dem Legacy-Block übernommen — die Legacy-Datei benutzt bereits `module=controller.pl` mit `action=<Controller>/<aktion>`, die Formatübertragung ist also eine Umstellung der Schreibweise, keine Routenarbeit. Jeder Block braucht eine kurze Zeile als Kommentar, die den Legacy-Herkunftsschlüssel nennt.
+Zu Abschnitt 3: die Liste der wirklich fehlenden Einträge kommt aus Schritt 1. Pro fehlendem Eintrag ein Block nach dem Muster oben; `module`/`params` unverändert aus dem Legacy-Block übernommen — die Legacy-Datei benutzt bereits `module=controller.pl` mit `action=<Controller>/<aktion>`, die Formatübertragung ist also eine Umstellung der Schreibweise, keine Routenarbeit. Jeder Block braucht eine kurze Zeile als Kommentar, die den Legacy-Herkunftsschlüssel nennt.
+
+Zwei Regeln, die beim Einbau nachgeschärft wurden: Knoten, deren ID `SL/Layout/Finance5.pm` namentlich vorgibt, tragen genau diese ID **ohne** Präfix; das `finance5_`-Präfix gilt nur für zusätzliche Knoten ohne Vertragsbindung. Und `name:` wird auf überlagerten Knoten nicht wiederholt — die Beschriftung kommt aus dem Upstream-Knoten und aus der Locale; ein wiederholtes `name:` erzeugt bei einer entfernten Upstream-ID einen leeren Blattknoten mit sinnlosem Reiter, statt den Reiter verschwinden zu lassen.
 
 Zu Abschnitt 2, geprüfte Grundlage: `SL::Menu` rechnet Sichtbarkeit selbst aus (`SL/Menu.pm:266` setzt `->{visible}` aus `->{access}`), ein Feld `visible:` in der YAML wäre wirkungslos. Der einzige Weg, einen Knoten unauffällig zu entfernen, ist eine `access:`-Bedingung. Welche Rechtebegriffe erlaubt sind, steht in `SL/Auth/*.pm` und wird für `shop_order` mit dem Test aus Schritt 5 belegt; `develop` ist bereits gedeckt und bleibt unangetastet.
 
@@ -812,6 +814,17 @@ Offen für Task 4: sieben der neun Kachel-Ziele wiederholen Upstream-Routen unte
 Vertrags-IDs. Saubere Auflösung dort: Kacheln auf die bestehenden Upstream-IDs zeigen
 lassen und die dann toten Vertragsknoten aus `menus/user/70-finance5.yaml` streichen.
 
+Zwei Designentscheidungen, die Task 3 getroffen hat und die bewusst so bleiben:
+
+- `balance_sheet_report` hängt unter **Finanzbuchhaltung**, nicht unter Berichte wie
+  2013. Grund: Upstreams `reports_balance_sheet` ist an `client/feature_balance`
+  gebunden (`menus/user/00-erp.yaml:968`); eine Kachel darauf würde für Mandanten ohne
+  diesen Schalter verschwinden. Der eigene Knoten ist die stabilere Wahl.
+- `master_data_add_customer` und `ar_add_quotation` zeigen auf Anlage-Formulare, wo
+  2013 Listen verlinkt waren. Beide IDs stammen aus dem Task-2-Vertrag; die Listen
+  liegen jetzt zusätzlich als `finance5`-Knoten im Menü. Ob die Kacheln auf Listen
+  zeigen sollen, entscheidet Task 4 beim Umstellen der Ziele.
+
 ---
 
 ## Task 4: Schnellzugriffsleiste
@@ -828,6 +841,25 @@ Die Leiste ist das markanteste Stück der alten Oberfläche: unter der Kopfzeile
 **Interfaces:**
 - Consumes: `SL::Layout::Finance5->quickbar_nodes` (Task 2), Menü-IDs (Task 3), `SL::Menu->nodes` / `href_for_node` / `name_for_node` (`SL/Menu.pm:152,221,238`).
 - Produces: die Template-Partial `menu/finance5_quickbar`, die Klasse `.finance5-quickbar` (Task 5 macht sie responsiv) und das Attribut `data-f5-quickbar-collapsed` (Task 5 und der JS-Test).
+
+- [ ] **Step 0: Kachel-Ziele auf bestehende Upstream-IDs umstellen**
+
+Task 3 hat sieben Vertragsknoten angelegt, deren Routen Upstream-Knoten wiederholen
+(`part_list`, `warehouse_report`, `sales_order_list`, `invoice_list`, `gl_list`,
+`balance_sheet_report`, `follow_up_list`). Bevor die Leiste gebaut wird, für jede der
+neun Kacheln prüfen, ob ein Upstream-Knoten dieselbe Route trägt:
+
+```bash
+grep -rn "action: " menus/user/*.yaml | grep -iE "part|warehouse|order|invoice|gl|balance|follow" | head -30
+```
+
+Wo ein Upstream-Knoten passt, trägt `SL/Layout/Finance5.pm` dessen ID in
+`@QUICKBAR_IDS`, und der Vertragsknoten wird aus `menus/user/70-finance5.yaml`
+gestrichen. Wo keiner passt, bleibt der Vertragsknoten. Ergebnis in den Commit-Text:
+welche Kachel auf welche ID zeigt und warum. Bekannte Duplikat-Paare, die ein Nutzer
+im selben Dropdown doppelt sieht, sind mindestens `Lagerbestand` (`warehouse_report`
+gegen `warehouse_reports_warehouse_content`), `Buchungsjournal` und `Wiedervorlagen` —
+nach diesem Schritt darf keines davon übrig bleiben.
 
 - [ ] **Step 1: Fehlenden Test anlegen**
 
