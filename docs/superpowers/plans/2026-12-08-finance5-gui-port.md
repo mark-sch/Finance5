@@ -288,6 +288,11 @@ use Support::TestSetup;
 
 Support::TestSetup::login();
 
+# pre_content zeichnet den Kopf, und SL/Layout/Top.pm:20 liest
+# $ENV{HTTP_USER_AGENT} ohne Guard — ohne diese Zeile warnt die Suite.
+# Muster siehe t/controllers/base/render.t:18.
+local $ENV{HTTP_USER_AGENT} = 'Perl Tests';
+
 BEGIN {
   unshift @INC, 'modules/override';
   push    @INC, '.';
@@ -394,7 +399,7 @@ sub quickbar_nodes {
 # Die Hautklasse kommt auf einen eigenen Wrapper, nicht auf <body>:
 # SL/Form.pm:484 schreibt das <body>-Element hart, und diese Upstream-Datei
 # wollen wir für das Design nicht anfassen. pre_content wird zuerst
-# ausgegeben, post_content zuletzt (SL/Form.pm:490-491 und footer), der
+# ausgegeben, post_content zuletzt (SL/Form.pm:496-499 und footer), der
 # Wrapper umschliesst also alles.
 sub skin_open  { return '<div class="finance5-skin">' }
 sub skin_close { return "</div>\n" }
