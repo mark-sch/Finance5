@@ -4,7 +4,7 @@
 
 **Goal:** Die Navigationsebenen und das Erscheinungsbild der alten Finance5-Oberfläche (Stand 2013, Graft-Linie `f5/legacy-2018.4.80`) als Weiterentwicklung des Kivitendo-4.1.1-Designs `design40` wiederherstellen — responsiv, ohne eine zweite parallele Oberfläche.
 
-**Architecture:** Das Design wohnt als LESS-Paket in den von Upstream dafür vorgesehenen Hooks `custom.less` / `custom_less_variables.less`. Struktur und Verhalten, die reines CSS nicht leisten (Schnellzugriffsleiste, Menüumschaltung auf kleinen screens), kommen aus einer dünnen Layout-Unterklasse `SL::Layout::Finance5`, registriert über `modules/override/SL/Layout/Dispatcher.pm`, plus neuen Template-Dateien unter `templates/design40_webpages/`. Die Menüinhalte werden aus dem 2013er `menus/erp.ini` in die moderne YAML-Form überführt; die Schnellzugriffsleiste referenziert **Menü-Knoten-IDs**, keine hartgeschriebenen URLs.
+**Architecture:** Das Design wohnt als LESS-Paket in den von Upstream dafür vorgesehenen Hooks `custom.less` / `custom_less_variables.less`. Struktur und Verhalten, die reines CSS nicht leisten (Schnellzugriffsleiste, Menüumschaltung auf kleinen screens), kommen aus einer dünnen Layout-Unterklasse `SL::Layout::Finance5`, registriert mit zwei Zeilen in `SL/Layout/Dispatcher.pm`, plus neuen Template-Dateien unter `templates/design40_webpages/`. Die Menüinhalte werden aus dem 2013er `menus/erp.ini` in die moderne YAML-Form überführt; die Schnellzugriffsleiste referenziert **Menü-Knoten-IDs**, keine hartgeschriebenen URLs.
 
 **Tech Stack:** Perl 5 (Modul-`@INC`-Override-Mechanismus), Template Toolkit, LESS → CSS (`lessc` + `less-plugin-clean-css`), Vanilla-JS (ES2017, `localStorage`), PostgreSQL-Test-DB für die Testsuite, `Test::More`.
 
@@ -13,7 +13,9 @@
 - Arbeitsverzeichnis: `/home/mark/git/kivitendo-erp`, Zweig `master`. Upstream wird mit `git merge upstream/master` geholt, nie umgekehrt.
 - **Keine Upstream-Quelldatei wird für das Design umgeschrieben**, außer den zwei ausdrücklich dafür vorgesehenen Hooks `public/css/design40/less/custom.less` und `custom_less_variables.less`. Jede andere Änderung an einer Upstream-Datei braucht einen eigenen Commit mit Begründung.
 - Neue Dateien sind konfliktfrei und bevorzugt: `SL/Layout/Finance5.pm`, `SL/Layout/Finance5/*.pm`, `public/css/design40/less/finance5/*.less`, `templates/design40_webpages/menu/finance5_*.html`, `public/js/kivi.Finance5*.js`, `tests unter t/`.
-- Registrierung des neuen Menüstils erfolgt in `modules/override/SL/Layout/Dispatcher.pm` (Upstream-Mechanismus `unshift @INC, 'modules/override'`, belegt in `scripts/console:12`).
+- Registrierung des neuen Menüstils erfolgt direkt in `SL/Layout/Dispatcher.pm` mit zwei Zeilen.
+  Begründung gegen den `modules/override`-Mechanismus (`scripts/console:12`): eine wörtliche
+  Kopie dieser Datei müsste bei jedem Upstream-Merge nachgezogen werden.
 - Breakpoints übernehmen, die Upstream schon benutzt: `479px`, `767px`, `1023px`, `1110px` (Quelle `public/css/design40/less/responsive.less:9,16,66,117`). Keine neuen, eigenen Breakpoints erfinden.
 - Kein neues JavaScript-Framework, kein jQuery für neuen Code, kein Bundler. Bestehendes jQuery bleibt unangetastet.
 - Bedienung ohne Maus gleichwertig: jede Umschalt-Steuerung braucht `aria-expanded`, Tastaturfokus und darf nicht nur auf `click` reagieren.
@@ -233,7 +235,7 @@ git commit -m "Design40: Finance5-Theme über die LESS-Hooks einbinden"
 
 **Files:**
 - Create: `SL/Layout/Finance5.pm`
-- Create: `modules/override/SL/Layout/Dispatcher.pm`
+- Modify: `SL/Layout/Dispatcher.pm` (zwei Zeilen: `use` und die `style`-Weiche)
 - Create: `t/layout/finance5_dispatcher.t`
 
 **Interfaces:**
@@ -279,49 +281,32 @@ perl -I. -Imodules/override t/layout/finance5_dispatcher.t
 ```
 Erwartet: FAIL — `SL::Layout::Finance5` existiert nicht, der Dispatcher fällt auf `None` zurück.
 
-- [ ] **Step 3: Dispatcher-Override schreiben**
+- [ ] **Step 3: Dispatcher um zwei Zeilen erweitern**
 
-`modules/override/SL/Layout/Dispatcher.pm` — vollständige Kopie von `SL/Layout/Dispatcher.pm` mit zwei eingefügten Zeilen (`use` und die `style`-Weiche). Der Grund für die Kopie statt eines Patches an Upstream: `modules/override` wird von Upstream selbst als Mechanismus benutzt (`scripts/console:12`), und die Datei ist mit ~30 Zeilen Code trivial nachziehbar.
+Entschieden: keine Kopie nach `modules/override`, sondern die Upstream-Datei
+direkt patchen. Zwei Eingriffe in `SL/Layout/Dispatcher.pm` — die `use`-Zeile
+hinter die bestehende Liste, die Weiche hinter `style eq 'neu'`:
 
 ```perl
-package SL::Layout::Dispatcher;
-
-use strict;
-
-use SL::Layout::Admin;
-use SL::Layout::AdminLogin;
-use SL::Layout::Login;
-use SL::Layout::Classic;
-use SL::Layout::V3;
-use SL::Layout::Javascript;
-use SL::Layout::Material;
-use SL::Layout::MobileLogin;
 use SL::Layout::Finance5;
-
-sub new {
-  my ($class, %params) = @_;
-
-  return SL::Layout::Classic->new      if $params{style} eq 'old';
-  return SL::Layout::V3->new           if $params{style} eq 'v3';
-  return SL::Layout::Javascript->new   if $params{style} eq 'neu';
-  return SL::Layout::Finance5->new     if $params{style} eq 'finance5';
-  return SL::Layout::Admin->new        if $params{style} eq 'admin';
-  return SL::Layout::AdminLogin->new   if $params{style} eq 'admin_login';
-  return SL::Layout::Login->new        if $params{style} eq 'login';
-  return SL::Layout::Material->new     if $params{style} eq 'mobile';
-  return SL::Layout::MobileLogin->new  if $params{style} eq 'mobile_login';
-  return SL::Layout::None->new;
-}
-
-1;
 ```
 
-Vor dem Schreiben die aktuelle Upstream-Fassung gegenprüfen und die Weichen unverändert übernehmen:
+```perl
+  return SL::Layout::Finance5->new if $params{style} eq 'finance5';
+```
+
+Begründung der Entscheidung: eine wörtliche Kopie einer Upstream-Datei muss bei
+jedem Merge nachgezogen werden und verdoppelt den Code; der Patch ist zwei Zeilen
+und läuft bei einem Upstream-Wechsel auf einen lesbaren Konflikt hinaus.
+
+Vor dem Einbau die bestehende Weichenliste unverändert lassen und nur die beiden
+Zeilen ergänzen — Prüfbefehl nach dem Patch:
+
 ```bash
-diff <(git show upstream/master:SL/Layout/Dispatcher.pm | grep -E "return SL::Layout") \
-     <(grep -E "return SL::Layout" modules/override/SL/Layout/Dispatcher.pm)
+git diff --stat SL/Layout/Dispatcher.pm
+git diff SL/Layout/Dispatcher.pm | grep -E "^[+-]" | grep -v "^[+-][+-]"
 ```
-Erwartet nach dem Anpassen: nur die zusätzliche `finance5`-Zeile als Unterschied.
+Erwartet: genau zwei `+`-Zeilen, keine `-`-Zeile.
 
 - [ ] **Step 4: Layout-Klasse schreiben**
 
