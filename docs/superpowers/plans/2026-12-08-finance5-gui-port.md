@@ -1134,7 +1134,7 @@ use strict;
 use utf8;
 use FindBin;
 use File::Spec;
-use Test::More tests => 6;
+use Test::More tests => 7;
 
 my $root = File::Spec->catdir($FindBin::Bin, File::Spec->updir, File::Spec->updir);
 my $less_dir = File::Spec->catdir($root, 'public', 'css', 'design40', 'less');
@@ -1164,6 +1164,13 @@ like($less, qr/finance5-table-scroll/,    'Tabellen-Scrollcontainer ist definier
 # die ganze Datei ausschütten.
 ok(defined $built && index($built, '.finance5-skin .finance5-nav-toggle{') >= 0,
    'Menüknopf ist im gebauten CSS enthalten');
+
+# Ohne Scripting muss der Umschaltknopf verschwinden: buttons.less:39-43 gibt
+# jedem button display:inline-block und schlägt damit die UA-Regel für
+# [hidden]. Diese Nadel belegt die Autor-Regel, die hidden wieder herstellt.
+ok(defined $built
+   && index($built, '.finance5-skin .finance5-quickbar-toggle[hidden]{display:none}') >= 0,
+   'hidden-Umschaltknopf bleibt ohne Scripting unsichtbar');
 ```
 
 - [ ] **Step 2: Scheitern bestätigen**
@@ -1226,6 +1233,11 @@ Erwartet: FAIL, Datei existiert nicht.
 
 // Tabellen bleiben breit, der Container scrollt.
 .finance5-skin .finance5-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+// Ohne Scripting bleibt der Umschaltknopf der Schnellzugriffsleiste sichtbar,
+// weil buttons.less:39-43 dem button display:inline-block gibt und damit die
+// UA-Regel für [hidden] schlägt. Ein Autor-Regel-Paar stellt hidden wieder her.
+.finance5-skin .finance5-quickbar-toggle[hidden] { display: none; }
 ```
 
 Die selectors `#content`, `.mx-content`, `.mx-form`, `.mx-field-group` vor dem Übernehmen gegenprüfen:
@@ -1260,7 +1272,7 @@ Ist dort schon etwas, die eigene Regel darauf aufbauen statt doppelt zu setzen.
 (cd public/css/design40/less && npx --yes -p less -p less-plugin-clean-css lessc --clean-css=--advanced style.less ../style.css)
 PERL5LIB="$HOME/perl5/lib/perl5" perl -I. t/css/finance5_responsive.t
 ```
-Erwartet: `1..6`, sechs `ok`.
+Erwartet: `1..7`, sieben `ok`.
 
 Vor dem Bauen und nach dem Bauen jeweils den Nadeltext der gebauten Datei ansehen
 (`grep -o '\.finance5-skin \.finance5-nav-toggle{[^}]*}' public/css/design40/style.css`).
@@ -1457,9 +1469,15 @@ einem Task angelastet wird.
 
 ```bash
 git grep -I -E -e "Think5" -e "DE[0-9]{9,}" HEAD -- templates users
-git diff --name-only upstream/master HEAD | grep -v "^templates/print\|^f5-images\|^public/css/design40\|^menus/user/70\|^t/\|^doc/\|^docs/\|^AGENTS.md\|^README.md\|^LICENSE\|^SL/Layout/Finance5\|^SL/Dispatcher.pm\|^SL/Layout/Dispatcher.pm\|^SL/DB/Helper/PriceTaxCalculator.pm\|^SL/Helper/UNECERecommendation20.pm\|^SL/Controller/"
+git diff --name-only upstream/master HEAD | grep -v "^templates/print\|^f5-images\|^public/css/design40\|^public/js/kivi.Finance5\|^menus/user/70\|^t/\|^doc/\|^docs/\|^AGENTS.md\|^README.md\|^LICENSE\|^templates/.gitignore\|^templates/design40_webpages/menu/finance5_quickbar.html\|^templates/design40_webpages/am/config.html\|^templates/design40_webpages/admin/edit_user.html\|^locale/\|^SL/Layout/Finance5\|^SL/Dispatcher.pm\|^SL/Layout/Dispatcher.pm\|^SL/DB/Helper/PriceTaxCalculator.pm\|^SL/Helper/UNECERecommendation20.pm\|^SL/Controller/\|^SL/Template/"
 ```
 Erwartet: der erste Befehl liefert die in `AGENTS.md` hinterlegte Grundlinie von 13 Treffern — nicht null, und nicht mehr. Ein neuer Treffer außerhalb dieser Liste ist ein Alarm und vor jedem Push aufzuklären. Der zweite Befehl muss leer sein: jede berührte Upstream-Datei steht in der Erlaubnisliste, und was nicht drin ist, braucht einen eigenen begründeten Commit.
+
+Zur Erlaubnisliste: `SL/Template/LaTeX.pm`, `SL/Template/OpenDocument.pm` und
+`SL/Template/Simple.pm` stammen nicht aus diesem Plan, sondern aus dem parallelen
+Commit `99244c595` (escaptes HTML-Markup in Langtexten), der vor Planbeginn auf
+`master` landete. Sie bleiben in der Liste, sind aber kein GUI-Bestandteil und
+gehören in den Upstream-PR-Kandidaten, nicht in die Abnahme dieses Plans.
 
 - [ ] **Step 5: Portierungsstand fortschreiben**
 
