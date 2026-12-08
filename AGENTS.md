@@ -155,9 +155,10 @@ es in `upstream/master` nicht gibt.
 
 Die Testsuite läuft vollständig. Gemessen am 2026-12-08 auf diesem Rechner:
 `PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl` → `Result: PASS`,
-`Files=118, Tests=44659`, rund 6,5 Minuten (`t/000setup_database.t` läuft vorher und zählt
-in `Files` nicht mit). Es gibt **keine vorbestehenden Fehlschläge**, gegen die ein Task
-verstoßen könnte.
+`Files=121, Tests=44700`, rund 6,5 Minuten (`t/000setup_database.t` läuft vorher und zählt
+in `Files` nicht mit). Die Zahlen wachsen mit jeder neuen Testdatei; `Files=118,
+Tests=44659` war der Stand vor den drei Tests aus dem GUI-Plan. Es gibt **keine
+vorbestehenden Fehlschläge**, gegen die ein Task verstoßen könnte.
 
 Zu übersprungenen Tests: Der `Result: PASS`-Sammler allein beweist dafür nichts, denn eine
 mit `plan skip_all` erklärte Suite meldet ebenfalls `PASS`. Beobachtet ist hier der
@@ -236,8 +237,9 @@ PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/db_helper/zugferd_data.t      
 PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl -f                                    # PASS (Files=116, Tests=42487, ~3,5 min)
 ```
 
-Die Zahl passt zur vollständigen Suite: 42487 + 1086 (`t/001compile.t`) + 1086
-(`t/003safesys.t`) = 44659, also genau `Files=118, Tests=44659` vom Anfang des Abschnitts.
+Die Zahl ist kein Fixwert: jede neue Testdatei erhöht `Files` und `Tests`. Wer einen
+Task abschließt, vergleicht gegen den Stand **vor** dem eigenen Commit, nicht gegen
+eine hier festgehaltene Zahl.
 
 Denselben Präfix braucht auch die Einzeldatei ohne Harness, wie die Tasks des Plans sie
 verwenden — `-I.` und `-Imodules/override` ersetzen `PERL5LIB` nicht, weil `$HOME/perl5`

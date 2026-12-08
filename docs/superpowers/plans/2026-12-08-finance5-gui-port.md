@@ -26,6 +26,8 @@
 - Bedienung ohne Maus gleichwertig: jede Umschalt-Steuerung braucht `aria-expanded`, Tastaturfokus und darf nicht nur auf `click` reagieren.
 - `templates/think5/` und `AGENTS.local.md` bleiben unversioniert (`templates/.gitignore`, `.git/info/exclude`). Vor jedem Push: `git grep -I -E -e "Think5" -e "DE[0-9]{9,}" HEAD -- templates users`. Zwei Fehlerquellen, die dieser Befehl schon zweimal hatte: ohne `-E` ist `{9,}` ein wörtlicher Text und die Prüfung läuft leer, und ein Leerzeichen nach der Länderkennung passt zu keiner getrackten IBAN. Der Befehl ist **nicht** erwartungsgemäß leer — er liefert 13 Treffer, davon 11 byteidentisch mit Upstream (dessen eigene Demo-IBANen `DE50…`, `DE29…`, `DE87…`) und zwei aus `templates/print/RB/firma/`, die seit dem öffentlichen Legacy-Zweig bekannt sind. Zweck der Prüfung ist, **neue** Preisgaben zu finden, nicht null Treffer zu zeigen.
 - Beschriftungen: die Menü-IDs und `name:`-Werte bleiben englisch wie bei Upstream; die deutsche Sprache kommt über die vorhandenen `locale/de/all`-Einträge. Keine deutschen Namen in die YAML schreiben.
+- **Jede neue Sprachkette muss in `locale/de/all` und `locale/en/all` landen.** `t/structure/locales.t` verlangt über `scripts/locales.pl -r` den vollen Bestand je Sprache; eine Kette nur auf Deutsch lässt die volle Suite fallen. Gefunden beim Einbau von Task 2b.
+- Mobile-Ansicht: `is_mobile` (`SL/Request.pm:42-46`, `SL/Dispatcher/AuthHandler/User.pm:46-48`) wählt das Material-Layout und umgeht `menustyle` vollständig. Wer das ändern will, gehört in einen eigenen Task mit eigener Begründung — Task 5 darf daran nichts umbauen.
 - Jeder Task endet mit grünen Tests und einem Commit. Testbefehl und erwartete Ausgabe stehen im Task.
 
 ---
