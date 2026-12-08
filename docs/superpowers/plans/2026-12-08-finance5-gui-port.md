@@ -754,8 +754,10 @@ Erwartet: Prüfung 2 FAIL (Schnellzugriffs-IDs fehlen) und Prüfung 3 FAIL beim 
   access: shop_order
 
 # --- 3) Alte Einträge, die 4.1.1 nicht mehr bietet
-#     Beispiel für einen übernommenen Zweig aus menus/erp.ini:
-#     [Warehouse--Stock]  module=controller.pl  action=Warehouse/stock
+#     Muster für einen zusätzlichen Knoten ohne Vertragsbindung:
+#     ID mit Präfix finance5_, Name englisch, Kommentar nennt den
+#     Legacy-Schlüssel. Vertragsknoten aus SL/Layout/Finance5.pm tragen
+#     dagegen ihre ID unverändert und kein name: auf überlagerten Knoten.
 - parent: warehouse
   id: finance5_warehouse_stock
   name: Stock
@@ -763,6 +765,9 @@ Erwartet: Prüfung 2 FAIL (Schnellzugriffs-IDs fehlen) und Prüfung 3 FAIL beim 
   params:
     action: Warehouse/stock
   order: 150
+#     (Dieses konkrete Beispiel ist historisch falsch — legacy nutzt
+#      Inventory/stock und der Knoten existiert bereits als warehouse_stock.
+#      Es zeigt nur die Form, nicht den Inhalt.)
 ```
 
 Zu Abschnitt 3: die Liste der wirklich fehlenden Einträge kommt aus Schritt 1. Pro fehlendem Eintrag ein Block nach dem Muster oben; `module`/`params` unverändert aus dem Legacy-Block übernommen — die Legacy-Datei benutzt bereits `module=controller.pl` mit `action=<Controller>/<aktion>`, die Formatübertragung ist also eine Umstellung der Schreibweise, keine Routenarbeit. Jeder Block braucht eine kurze Zeile als Kommentar, die den Legacy-Herkunftsschlüssel nennt.
