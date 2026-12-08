@@ -81,7 +81,10 @@ Der ausführliche Umsetzungsplan mit einzeln abarbeitbaren Tasks liegt in
   Grund: Upstream-Commit `fa08c2613` hat die ZUGFeRD-Aufschlüsselung BG-23 auf diesen Hash
   umgestellt; 0%-Sätze ohne Konto (Nullsteuersatz §12 Abs. 3 UStG) erzeugten dadurch kein
   BG-23 und verletzen BR-Z-01. Gehört als Fix/Issue nach upstream.
-* Druckvorlagensätze `RB` (angepasst), `Standard`, `French`, `Service`, `f-tex`.
+* Druckvorlagensätze `RB` (angepasst), `Standard`, `French`, `Service`, `f-tex`. In
+  `Standard` liegen sechs Dateien ausschließlich als Spender für neu angelegte
+  Mandantenvorlagen und sind mit `marei/` identisch zu halten — nicht umgestalten, siehe
+  „Verifikation".
 * `README.md` von der alten Version, Beitragszeitraum auf 2026 fortgeschrieben.
 * `f5-images/` — Skin-Bilder, damit die in der README eingebundenen Grafiken wieder
   auflösen. Bewusst nicht übernommen: `Thumbs.db` (Windows-Vorschaucache). Doppelte
@@ -126,17 +129,46 @@ ist bereits übernommen. Die Registrierung selbst sind zwei Zeilen in
 Prüflauf vor einem Push:
 
 ```bash
-git grep -I -e "Think5" -e "DE[0-9]\{2\} [0-9]\{18,20\}" master -- templates users
+git grep -I -E -e "Think5" -e "DE[0-9]{9,}" HEAD -- templates users
 git rev-list --objects --all | grep -c templates/think5      # muss 0 sein
 ```
+
+Das Muster darf **kein Leerzeichen** nach der Länderkennung verlangen: die getrackten IBANen
+stehen ohne Leerzeichen (`DE87430609674004283800`), das frühere Muster
+`DE[0-9]\{2\} [0-9]\{18,20\}` lief deshalb wirkungslos ins Leere. Ebenso nötig ist `-E`:
+ohne es liest `git grep` (2.56.1 auf diesem Rechner) `{9,}` wörtlich, und der Lauf wäre
+schon wieder leer.
+
+Der erste Befehl ist **nicht leer**, und das ist der Sollzustand — nicht löschen, nur
+zur Kenntnis nehmen. Er liefert 13 Treffer, alle in `templates/print/*/firma/`. Elf dieser
+Zeilen stehen inhaltlich genauso in `upstream/master` (dessen eigene Demo-Werte `DE50…`,
+`DE29…` und `DE87…`), zwei nicht: in `templates/print/RB/firma/euro_account.tex:5` steht
+`DE87…` jetzt unter `\bic`, und `templates/print/RB/firma/ident.tex:6` trägt die USt-IdNr.
+`DE238288407` — der einzige Wert, den `upstream/master` nicht enthält. Beide Dateien sind
+absichtlich übernommen und bereits im öffentlichen Legacy-Zweig `f5/legacy-2018.4.80`
+enthalten, also keine neue Preisgabe; zu bereinigen sind sie erst vor einem Upstream-PR
+(siehe Liste weiter oben). Ein Alarm ist der Lauf erst bei einem Treffer **außerhalb** von
+`templates/print/*/firma/`, bei `Think5` selbst (aktuell 0 Treffer) oder in einer Datei, die
+es in `upstream/master` nicht gibt.
 
 ## Verifikation
 
 Die Testsuite läuft vollständig. Gemessen am 2026-12-08 auf diesem Rechner:
-`perl t/test.pl` → `Result: PASS`, `Files=118, Tests=44659`, rund 6,5 Minuten
-(`t/000setup_database.t` läuft vorher und zählt in `Files` nicht mit). Es gibt **keine
-vorbestehenden Fehlschläge**, gegen die ein Task verstoßen könnte, und nichts wird
-übersprungen.
+`PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl` → `Result: PASS`,
+`Files=118, Tests=44659`, rund 6,5 Minuten (`t/000setup_database.t` läuft vorher und zählt
+in `Files` nicht mit). Es gibt **keine vorbestehenden Fehlschläge**, gegen die ein Task
+verstoßen könnte.
+
+Zu übersprungenen Tests: Der `Result: PASS`-Sammler allein beweist dafür nichts, denn eine
+mit `plan skip_all` erklärte Suite meldet ebenfalls `PASS`. Beobachtet ist hier der
+einzelne Fall — `PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/db_helper/*.t`
+(11 Dateien, gemessen `Files=11, Tests=779, Result: PASS`) hinterlässt im Output weder
+`skipped` noch `skip_all`, keine der Dateien hat sich also übersprungen. Nicht auf diesem
+Weg sichtbar ist die eine Überspringstelle im selben Ordner:
+`t/db_helper/acts_as_list.t:22-25` erklärt sich `skip_all`, sobald
+`SL::DB::RequirementSpec` nicht lädt — dann fehlen Testdatenbank oder ihre Migration, und
+das Ergebnis bleibt trotzdem `PASS`. Wer also „grün" meldet, gibt den Befehl mit an, statt
+zu behaupten, es werde nichts übersprungen.
 
 Drei Voraussetzungen, alles dokumentierte Entwickler-Abhängigkeiten
 (`SL/InstallationCheck.pm:97-108`, `doc/UPGRADE:384-385`, `doc/UPGRADE:604`). Hier ist
@@ -158,12 +190,21 @@ und scheitert ohne root; `cpanm -l` ist die wurzellose Entsprechung davon.
 Strukturtests und `URI::Find` `t/007broken_links.t`. Fehlt eines, bricht die betroffene
 Suite mit `Can't locate …` oder erklärt sich `skip_all`.
 
-`PERL5LIB` muss bei **jedem** Lauf gesetzt sein, auch bei einzelnen Dateien:
+`PERL5LIB` muss bei **jedem** Lauf gesetzt sein, auch bei einzelnen Dateien. Alle Befehle
+in diesem Abschnitt stehen deshalb mit vorgesetztem `PERL5LIB=`, damit sie sich in einer
+frischen Shell wörtlich kopieren und ausführen lassen. Ein einmaliger `export` in einem
+Block wirkt nicht in die Blöcke danach hinein — wer nur eine Zeile `perl t/test.pl …`
+übernimmt, reproduziert genau den Fehler, den dieser Abschnitt beheben will:
+`env -u PERL5LIB perl t/test.pl t/001compile.t` bricht mit `Can't locate Sys/CPU.pm` und
+`Result: FAIL`.
 
 ```bash
 cd /home/mark/git/kivitendo-erp
-export PERL5LIB="$HOME/perl5/lib/perl5"
 ```
+
+Für interaktive Arbeit darf der Präfix auch einmalig gesetzt werden, mit
+`export PERL5LIB="$HOME/perl5/lib/perl5"` — Agent- und Skriptläufe erben ihn nicht über den
+eigenen Aufruf hinaus, darauf verlassen sollte man sich also nicht.
 
 Testdatenbank in `config/kivitendo.conf` (Datei ist git-ignored), Abschnitt
 `[testing/database]`; nur `db` war leer:
@@ -187,27 +228,40 @@ Da `superuser_user` gleich `user` ist, wird kein zweiter Verbindungshandle geöf
 Befehle und am selben Tag gemessene Ergebnisse:
 
 ```bash
-perl t/test.pl t/000setup_database.t             # Result: PASS (1 Test,      ~6 s)
-perl t/test.pl t/001compile.t                    # Result: PASS (1086 Tests,  ~80 s)
-perl t/test.pl t/003safesys.t                    # Result: PASS (1086 Tests,  ~80 s)
-perl t/test.pl t/db_helper/price_tax_calculator.t  # Result: PASS (62 Tests,    ~2 s)
-perl t/test.pl t/db_helper/zugferd_data.t        # Result: PASS (15 Tests,     ~2 s)
-perl t/test.pl -f                                # Result: PASS (Files=116, Tests=39154, ~3 min)
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/000setup_database.t                 # PASS (1 Test,     ~6 s)
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/001compile.t                        # PASS (1086 Tests, ~80 s)
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/003safesys.t                        # PASS (1086 Tests, ~80 s)
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/db_helper/price_tax_calculator.t    # PASS (62 Tests,   ~2 s)
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/db_helper/zugferd_data.t            # PASS (15 Tests,   ~2 s)
+PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl -f                                    # PASS (Files=116, Tests=42487, ~3,5 min)
+```
+
+Die Zahl passt zur vollständigen Suite: 42487 + 1086 (`t/001compile.t`) + 1086
+(`t/003safesys.t`) = 44659, also genau `Files=118, Tests=44659` vom Anfang des Abschnitts.
+
+Denselben Präfix braucht auch die Einzeldatei ohne Harness, wie die Tasks des Plans sie
+verwenden — `-I.` und `-Imodules/override` ersetzen `PERL5LIB` nicht, weil `$HOME/perl5`
+außerhalb des Baums liegt:
+
+```bash
+PERL5LIB="$HOME/perl5/lib/perl5" perl -I. -Imodules/override t/menu/parse_access_string.t
 ```
 
 `-f` lässt `t/001compile.t` und `t/003safesys.t` weg (`t/test.pl:21-24`) — die beiden sind
 oben einzeln aufgeführt. **Verzeichnisse als Argument funktionieren nicht**:
-`perl t/test.pl t/menu` bricht mit Exit 21, weil TAP::Harness das Verzeichnis als Testdatei
-ausführen will. Stattdessen globben, `perl t/test.pl t/menu/*.t`; das betrifft auch die
+`PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/menu` bricht mit Exit 21, weil
+TAP::Harness das Verzeichnis als Testdatei ausführen will. Stattdessen globben,
+`PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/menu/*.t`; das betrifft auch die
 Befehle in Task 7 des Plans.
 
-Einzelne Suiten mehrfach hintereinander zu laufen ist nicht ungefahrlich. `perl t/test.pl
-<datei>` lässt `t/000setup_database.t` weg (`t/test.pl:38-42`), die Datenbank bleibt also
-stehen. `t/secrets.t` bricht im zweiten Lauf mit `doppelter Schlüsselwert verletzt
-Unique-Constraint »secrets_tag_key«`, weil die Zeile `raffle winner` noch vorhanden ist —
-vorher noch einmal `perl t/test.pl t/000setup_database.t` laufen lassen, dann ist sie grün.
-Einzelne Läufe sind also nur aussagekräftig, wenn die Setup-Datei dabei war oder vorher
-lief; sonst meldet die Suite Fehlschläge, die gar keine sind.
+Einzelne Suiten mehrfach hintereinander zu laufen ist nicht ungefahrlich.
+`PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl <datei>` lässt `t/000setup_database.t` weg
+(`t/test.pl:38-42`), die Datenbank bleibt also stehen. `t/secrets.t` bricht im zweiten Lauf
+mit `doppelter Schlüsselwert verletzt Unique-Constraint »secrets_tag_key«`, weil die Zeile
+`raffle winner` noch vorhanden ist — vorher noch einmal
+`PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl t/000setup_database.t` laufen lassen, dann
+ist sie grün. Einzelne Läufe sind also nur aussagekräftig, wenn die Setup-Datei dabei war
+oder vorher lief; sonst meldet die Suite Fehlschläge, die gar keine sind.
 
 Zwei Meldungen im Output sind kein Fehler:
 
@@ -226,6 +280,24 @@ ersetzte Upstreams Symlink `templates/print/Standard` → `marei` durch das echt
 verlangt — `SL/DBUpgrade2/Base.pm:100` prüft sie, bevor ein Mandantenverzeichnis überhaupt
 ausgewertet wird. Nachgetragen in `8cc7d44ba`, bytegleich mit `templates/print/marei/`.
 Ohne diesen Nachtrag bricht über `SL/User.pm:521` auch das Anlegen neuer Mandanten.
+
+Regel für genau diese sechs Dateien (`images/draft.png`, `images/hintergrund_seite{1,2}.png`,
+`images/schachfiguren.jpg`, `kivitendo.sty`, `requirement_spec.tex`): Sie sind **Spender** —
+`SL/DBUpgrade2/Base.pm:108-125` kopiert sie beim Anlegen jedes neuen
+Mandantenvorlagenverzeichnisses aus `templates/print/Standard/` in das jeweils konfigurierte
+Verzeichnis (Kopie Zeile 122, aufgerufen von
+`sql/Pg-upgrade2/requirement_specs_print_templates.pl:14-17`) — und müssen deshalb
+inhaltlich mit `templates/print/marei/` synchron bleiben. Es sind keine Gestaltungsvorlagen
+des Standard-Satzes und werden nicht umgestaltet: geändert wird in `marei/`, dann dieselbe
+Datei nach `Standard/`. Diese Rolle ist im Baum sonst nirgends vermerkt. Drift prüfen:
+
+```bash
+for f in images/draft.png images/hintergrund_seite1.png images/hintergrund_seite2.png \
+         images/schachfiguren.jpg kivitendo.sty requirement_spec.tex; do
+  [ "$(git rev-parse HEAD:templates/print/Standard/$f)" = \
+    "$(git rev-parse HEAD:templates/print/marei/$f)" ] || echo "DRIFT: $f"
+done
+```
 
 ZUGFeRD-Ausgabe eines Belegs erzeugen — ein Bootstrap-Skript außerhalb des Repos genügt.
 Es leitet die Wurzel aus seinem eigenen Pfad ab, damit nichts hart verdrahtet ist:
