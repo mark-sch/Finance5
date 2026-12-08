@@ -79,8 +79,11 @@ ein lokaler Zweig, den man jahrelang pflegen muss, ist teurer als ein Review.
   umgestellt; 0%-Sätze ohne Konto (Nullsteuersatz §12 Abs. 3 UStG) erzeugten dadurch kein
   BG-23 und verletzen BR-Z-01. Gehört als Fix/Issue nach upstream.
 * Druckvorlagensätze `RB` (angepasst), `Standard`, `French`, `Service`, `f-tex`.
-* `README.md` von der alten Version (die Bild-Links zeigen noch auf `f5-images/` im
-  bisherigen GitHub-`master`, das ist noch nicht portiert).
+* `README.md` von der alten Version, Beitragszeitraum auf 2026 fortgeschrieben.
+* `f5-images/` — Skin-Bilder, damit die in der README eingebundenen Grafiken wieder
+  auflösen. Bewusst nicht übernommen: `Thumbs.db` (Windows-Vorschaucache). Doppelte
+  Datei: `lx-office-erp.png` ist bytegleich mit `finance5.png` und nur wegen der
+  Referenzen im alten Zweig mit drin.
 
 Offen — die 12 Commits des Legacy-Zweigs, grob nach Aufwand:
 
@@ -99,8 +102,9 @@ Die GUI ist der große Brocken: `menus/erp.ini`,
 `templates/webpages/menu/header.html`, `login_screen/user_login.html`,
 `login/company_logo.html` und `admin/adminlogin.html` aus 2013 existieren in 4.1.1 nicht
 mehr (heute `menus/user/` und `templates/design40_webpages/`). Direkt übernehmbar sind
-neue Dateien: `SL/Layout/Finance5.pm`, `css/finance5/`, `css/image/`, `f5-images/`.
-Die Registrierung selbst sind zwei Zeilen in `SL/Layout/Dispatcher.pm`.
+neue Dateien: `SL/Layout/Finance5.pm`, `css/finance5/` und `css/image/` — `f5-images/`
+ist bereits übernommen. Die Registrierung selbst sind zwei Zeilen in
+`SL/Layout/Dispatcher.pm`.
 
 ## Datenpolitik — vor jedem Push prüfen
 

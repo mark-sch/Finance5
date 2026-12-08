@@ -22,6 +22,6 @@ Installation
 ========
 
 Finance5, 
-contribution (C) 2013-2020 Mark Schmalohr, Think5 GmbH, 
+contribution (C) 2013-2026 Mark Schmalohr, Think5 GmbH,
 GNU GPL v2 Open Source, 
 Based on sql-ledger & kivitendo
