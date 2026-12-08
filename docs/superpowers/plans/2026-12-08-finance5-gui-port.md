@@ -235,12 +235,10 @@ das Paket heißt `less`, das Programm darin `lessc`.
 - [ ] **Step 5: CSS neu bauen**
 
 ```bash
-cd public/css/design40/less
-npx --yes -p less -p less-plugin-clean-css lessc --clean-css=--advanced style.less ../style.css
-cd ../../..
+(cd public/css/design40/less && npx --yes -p less -p less-plugin-clean-css lessc --clean-css=--advanced style.less ../style.css)
 git diff --stat public/css/design40/
 ```
-Erwartet: genau eine geänderte Datei — `style.css`. `main.css` ist ein Symlink und ändert sich nicht mit. Scheint trotzdem `main.less` als Baustelle auf, ist die Annahme falsch: es ist ein Teilchenwerk ohne eigene Variablen und läuft bei direktem Bauen mit `NameError: variable @font-size-base is undefined` auf.
+Erwartet: genau eine geänderte Datei — `style.css`. `main.css` ist ein Symlink und ändert sich nicht mit. Der Bau läuft in einem Klammerblock, weil ein `cd ../../..` aus `public/css/design40/less` in `public/` landet, nicht in der Wurzel. Scheint trotzdem `main.less` als Baustelle auf, ist die Annahme falsch: es ist ein Teilchenwerk ohne eigene Variablen und läuft bei direktem Bauen mit `NameError: variable @font-size-base is undefined` auf.
 
 - [ ] **Step 6: Test besteht**
 
@@ -1184,7 +1182,7 @@ Ist dort schon etwas, die eigene Regel darauf aufbauen statt doppelt zu setzen.
 - [ ] **Step 5: CSS bauen, Test besteht**
 
 ```bash
-cd public/css/design40/less && npx --yes -p less -p less-plugin-clean-css lessc --clean-css=--advanced style.less ../style.css && cd ../../..
+(cd public/css/design40/less && npx --yes -p less -p less-plugin-clean-css lessc --clean-css=--advanced style.less ../style.css)
 PERL5LIB="$HOME/perl5/lib/perl5" perl -I. t/css/finance5_responsive.t
 ```
 Erwartet: `1..6`, sechs `ok`.
