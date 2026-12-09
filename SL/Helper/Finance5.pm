@@ -26,8 +26,15 @@ sub preselect_year {
   my $von = $options{from} // 'transdatefrom';
   my $bis = $options{to}   // 'transdateto';
 
-  $params->{$von} ||= DateTime->new_local(year => $year, month => 1,  day => 1)->to_kivitendo;
-  $params->{$bis} ||= DateTime->new_local(year => $year, month => 12, day => 31)->to_kivitendo;
+  # Vorausgewählt wird nur das völlig offene Paar. Die Suche vergleicht jedes
+  # Feld für sich — SL/AR.pm:653 und 657, SL/GL.pm:301 und 310 —, eine
+  # ergänzte Gegenseite verfälscht eine halboffene Anfrage: aus
+  # „alles bis 31.12.2021" würde ein unmöglicher Zeitraum und aus
+  # „alles ab 01.01.2021" einer, der still am Jahresende schließt.
+  return if $params->{$von} || $params->{$bis};
+
+  $params->{$von} = DateTime->new_local(year => $year, month => 1,  day => 1)->to_kivitendo;
+  $params->{$bis} = DateTime->new_local(year => $year, month => 12, day => 31)->to_kivitendo;
 
   return;
 }
@@ -44,7 +51,7 @@ SL::Helper::Finance5 - Helper für die Finance5-eigenen Listen-Voreinstellungen
 
 =head1 SYNOPSIS
 
-  require SL::Helper::Finance5;
+  use SL::Helper::Finance5;
 
   SL::Helper::Finance5::preselect_year($form, from => 'transdatefrom', to => 'transdateto');
 
@@ -52,13 +59,16 @@ SL::Helper::Finance5 - Helper für die Finance5-eigenen Listen-Voreinstellungen
 
 =over 2
 
-=item * C<preselect_year $params, from => $anfangsfeld, to => $endsfeld>
+=item * C<preselect_year $params, from => $anfangsfeld, to => $endfeld>
 
-Setzt die beiden Datumsfelder der Hash-Referenz C<$params> auf den 1. Januar und
-den 31. Dezember des laufenden Jahres, sofern dort nichts steht. Bereits
-gesetzte Werte — etwa aus einem Lesezeichen oder einer ausgefüllten Maske —
-bleiben unverändert. C<from> und C<to> bezeichnen die Feldnamen der jeweiligen
-Liste; ohne Angabe gilt das Paar C<transdatefrom>/C<transdateto>.
+Setzt beide Datumsfelder der Hash-Referenz C<$params> auf den 1. Januar und den
+31. Dezember des laufenden Jahres — aber nur, wenn dort noch gar nichts steht.
+Bereits gesetzte Werte bleiben unverändert, und zu einem halbvorgegebenen
+Zeitraum wird die Gegenseite absichtlich nicht ergänzt: die Suche vergleicht
+jedes Feld einzeln, eine eingesetzte Grenze würde ein Lesezeichen wie „alles
+bis 31.12.2021" in einen leeren Zeitraum verwandeln. C<from> und C<to>
+bezeichnen die Feldnamen der jeweiligen Liste; ohne Angabe gilt das Paar
+C<transdatefrom>/C<transdateto>.
 
 =back
 

@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 use strict;
 use utf8;
-use Test::More tests => 18;
+use Test::More tests => 34;
 
 use lib 't';
 use Support::TestSetup;
@@ -97,11 +97,27 @@ SL::Helper::Finance5::preselect_year(\%journal, from => 'datefrom', to => 'datet
 is(tag($journal{datefrom}), sprintf('%04d-01-01', $year), 'Hauptbuch-Feldnamen: Anfang');
 is(tag($journal{dateto}),   sprintf('%04d-12-31', $year), 'Hauptbuch-Feldnamen: Ende');
 
+# Ein halboffener Zeitraum bleibt halboffen. Die Modelle bauen aus beiden
+# Feldern je eine eigene Bedingung (SL/AR.pm:653 und 657, SL/GL.pm:301 und
+# 310), wer die Gegenseite auffüllt, macht aus „alles bis vor fünf Jahren"
+# einen unmöglichen Zeitraum und aus „alles ab vor fünf Jahren" einen still
+# gekappten.
+my %nur_bis = (transdateto => $vor_end);
+SL::Helper::Finance5::preselect_year(\%nur_bis, from => 'transdatefrom', to => 'transdateto');
+ok(!length($nur_bis{transdatefrom} // ''), 'nur Ende vorgegeben: Anfang bleibt ungesetzt');
+is($nur_bis{transdateto}, $vor_end, 'nur Ende vorgegeben: das Ende bleibt stehen');
+
 # --- 2) Echtes Datenmaterial ---------------------------------
 
 my $rechnung_neu = create_sales_invoice(transdate => im_format($today));
 my $rechnung_alt = create_sales_invoice(
   transdate => im_format(DateTime->new_local(year => $year - 5, month => 6, day => 15)));
+
+# Ein Beleg jenseits des Vorauswahl-Jahres. Ohne ihn wäre die still eingesetzte
+# Obergrenze am Ergebnis nicht zu erkennen: beide anderen Belege liegen auch
+# innerhalb des 31.12., das der Helfer zu „alles ab …" ergänzen würde.
+my $rechnung_spaet = create_sales_invoice(
+  transdate => im_format(DateTime->new_local(year => $year + 1, month => 1, day => 1)));
 
 # create_gl_transaction setzt reference und description auf „Reise" zurück,
 # solange es ohne Buchungen aufgerufen wird (SL::Dev::Record.pm:672-681) — ohne
@@ -127,6 +143,12 @@ my $buchung_alt = create_gl_transaction(reference => 'f5-vorauswahl-alt',
                                         description => 'f5-vorauswahl-alt',
                                         bookings => buchungen(),
                                         transdate => DateTime->new_local(year => $year - 5, month => 6, day => 15));
+# Dasselbe für das Journal: ein Tag im nächsten Jahr, der noch innerhalb der
+# Buchungsfrist aus `defaults.max_future_booking_interval` (360 Tage) liegt.
+my $buchung_spaet = create_gl_transaction(reference => 'f5-vorauswahl-spaet',
+                                          description => 'f5-vorauswahl-spaet',
+                                          bookings => buchungen(),
+                                          transdate => DateTime->new_local(year => $year + 1, month => 1, day => 1));
 
 # --- 3) Rechnungsliste ---------------------------------------
 
@@ -137,6 +159,7 @@ is(tag(filterwert($liste, 'report_generator_hidden_transdateto')), sprintf('%04d
    'Rechnungsliste ohne Datum: Ende auf laufendes Jahr');
 ok(gelistet($liste, $rechnung_neu->id), 'Rechnung des laufenden Jahres wird gelistet');
 ok(!gelistet($liste, $rechnung_alt->id), 'fünf Jahre alte Rechnung fehlt in der Vorauswahl');
+ok(!gelistet($liste, $rechnung_spaet->id), 'Rechnung des nächsten Jahres fehlt in der Vorauswahl');
 
 my ($liste_mit_datum) = make_request('ar', 'ar_transactions',
                                      vc => 'customer', open => 1, closed => 1,
@@ -144,6 +167,29 @@ my ($liste_mit_datum) = make_request('ar', 'ar_transactions',
 is(filterwert($liste_mit_datum, 'report_generator_hidden_transdatefrom'), $vor_anf,
    'mitgeschickte Anfangsdaten bleiben in der Liste stehen');
 ok(gelistet($liste_mit_datum, $rechnung_alt->id), 'Lesezeichen mit Datum: alte Rechnung wird gelistet');
+
+# Halboffene Lesezeichen. Die Maske lässt jede Seite allein zu, und die Suche
+# baut aus beiden Feldern je eine Bedingung — füllt der Helfer die offene
+# Gegenseite mit dem laufenden Jahr, wird „alles bis vor fünf Jahren" leer und
+# „alles ab vor fünf Jahren" endet still am 31.12.
+#
+# Das offene Feld ist nur am Formular abzulesen, und das ist bei leerer Liste
+# gar nicht da: SL::ReportGenerator.pm:416 zeichnet die Export-Verstecktfelder
+# nur, wenn Daten da sind. „kein Feld" und „offenes Feld" fallen dort zusammen,
+# der Belegbestand ist in diesem Fall also der eigentliche Nachweis.
+my ($liste_bis) = make_request('ar', 'ar_transactions', vc => 'customer', open => 1, closed => 1,
+                               transdateto => $vor_end);
+is(tag(filterwert($liste_bis, 'report_generator_hidden_transdatefrom')), '(leer)',
+   'Rechnungsliste nur Ende: Anfang bleibt offen');
+ok(gelistet($liste_bis, $rechnung_alt->id), 'Rechnungsliste nur Ende: alte Rechnung wird gelistet');
+ok(!gelistet($liste_bis, $rechnung_neu->id), 'Rechnungsliste nur Ende: laufendes Jahr bleibt draußen');
+
+my ($liste_ab) = make_request('ar', 'ar_transactions', vc => 'customer', open => 1, closed => 1,
+                              transdatefrom => $vor_anf);
+is(tag(filterwert($liste_ab, 'report_generator_hidden_transdateto')), '(leer)',
+   'Rechnungsliste nur Anfang: Ende bleibt offen');
+ok(gelistet($liste_ab, $rechnung_alt->id), 'Rechnungsliste nur Anfang: alte Rechnung wird gelistet');
+ok(gelistet($liste_ab, $rechnung_spaet->id), 'Rechnungsliste nur Anfang: Rechnung des nächsten Jahres wird gelistet');
 
 # --- 4) Hauptbuchjournal -------------------------------------
 
@@ -158,21 +204,36 @@ is(tag(filterwert($journal_liste, 'report_generator_hidden_dateto')), sprintf('%
    'Hauptbuch ohne Datum: Ende auf laufendes Jahr');
 like($journal_liste, qr{f5-vorauswahl-neu}, 'Buchung des laufenden Jahres steht im Journal');
 unlike($journal_liste, qr{f5-vorauswahl-alt}, 'fünf Jahre alte Buchung fehlt im Journal');
+unlike($journal_liste, qr{f5-vorauswahl-spaet}, 'Buchung des nächsten Jahres fehlt im Journal');
 
 my ($journal_mit_datum) = make_request('gl', 'generate_report', %journal_filter,
                                        datefrom => $vor_anf, dateto => $vor_end);
 like($journal_mit_datum, qr{f5-vorauswahl-alt}, 'Lesezeichen im Hauptbuch: alte Buchung wird gelistet');
 
+# Dasselbe halboffene Paar im Journal: `datefrom`/`dateto` heißen die Felder
+# hier, und SL::GL::all_transactions behandelt sie genauso unabhängig.
+my ($journal_bis) = make_request('gl', 'generate_report', %journal_filter, dateto => $vor_end);
+is(tag(filterwert($journal_bis, 'report_generator_hidden_datefrom')), '(leer)',
+   'Hauptbuch nur Ende: Anfang bleibt offen');
+like($journal_bis, qr{f5-vorauswahl-alt}, 'Hauptbuch nur Ende: alte Buchung wird gelistet');
+unlike($journal_bis, qr{f5-vorauswahl-neu}, 'Hauptbuch nur Ende: laufendes Jahr bleibt draußen');
+
+my ($journal_ab) = make_request('gl', 'generate_report', %journal_filter, datefrom => $vor_anf);
+is(tag(filterwert($journal_ab, 'report_generator_hidden_dateto')), '(leer)',
+   'Hauptbuch nur Anfang: Ende bleibt offen');
+like($journal_ab, qr{f5-vorauswahl-alt}, 'Hauptbuch nur Anfang: alte Buchung wird gelistet');
+like($journal_ab, qr{f5-vorauswahl-spaet}, 'Hauptbuch nur Anfang: Buchung des nächsten Jahres wird gelistet');
+
 # --- 5) Aufräumen --------------------------------------------
 
 # Die Zeilen der Rechnungen stehen in orderitems und werden nicht mit der
 # Rechnung selbst gelöscht; ohne sie blieben datenlose Posten für spätere Suiten.
-for my $rechnung ($rechnung_neu, $rechnung_alt) {
+for my $rechnung ($rechnung_neu, $rechnung_alt, $rechnung_spaet) {
   $_->delete for grep { defined } @{ $rechnung->invoiceitems }, @{ $rechnung->transactions };
   $rechnung->delete;
 }
 
-for my $buchung ($buchung_neu, $buchung_alt) {
+for my $buchung ($buchung_neu, $buchung_alt, $buchung_spaet) {
   $_->delete for grep { defined } @{ $buchung->transactions };
   $buchung->delete;
 }
