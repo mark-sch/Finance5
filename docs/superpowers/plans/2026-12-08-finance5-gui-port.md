@@ -1430,6 +1430,23 @@ git commit -m "Listen: Jahresvorauswahl aus dem Legacy-Zweig wiederherstellen"
 
 ## Task 7: Abnahme gegen die alte Oberfläche und Fortschreibung der Doku
 
+### Offene Punkte aus Task 6, die hier entschieden werden müssen
+
+Drei bewusste Auslassungen von Task 6 stehen nicht im Code, sondern hier, weil sie
+eine Abwägung zwischen Upstream-Dateien und Funktionsumfang sind:
+
+1. **Die Suchmasken-Felder bleiben leer.** Die Vorauswahl wirkt in Listenkopf und
+   Filter, aber `ar/search.html` und `gl/search.html` zeigen leere Datumsfelder, weil
+   `SL/Presenter/Tag.pm:614` (`date_tag`) den Wert nur als Argument annimmt, nicht aus
+   `$::form`. Vorbelegen hieße: zwei weitere Upstream-Templates plus ein Aufruf in
+   `sub search`. Bewusst nicht getan; Entscheidung für die Abnahme offen.
+2. **Kein Jahresdropdown wie 2013.** „Alle Belege" heißt jetzt: einen weiten Bereich
+   setzen. Ein echter „alle"-Schalter wäre eine eigene Stil-/Cookie-Aufgabe und kein
+   Listenfilter.
+3. **Die Eingangsrechnungsliste (`ap.pl`) bleibt unvoreingestellt.** Der Brief nannte
+   nur Rechnungs- und Hauptbuchliste; die Asymmetrie ist gewollt und gehört benannt,
+   nicht stillschweigend erweitert.
+
 Der Plan gilt als erfüllt, wenn ein Anwender die neue Oberfläche an den Stellen wiedererkennt, die 2013 wichtig waren: Kopfzeile, Schnellzugriff, elf Menüebenen, Maskenaufbau, Verhalten auf dem Handy.
 
 **Files:**
