@@ -10,6 +10,11 @@ Vermessen am 2026-12-09 auf node01, Stand `781c26772` auf Zweig `f5/gui`
 (upstream-seitig gemerged bis `65dc5c130`). Diese Liste selbst entsteht im
 Abnahme-Commit danach und ändert nichts an der Oberfläche.
 
+Dieses Verzeichnis `/home/mark/git/kivitendo-erp` ist zugleich der
+Apache/FCGI-Auslieferungspfad (siehe `AGENTS.md`, „Verzeichnis und Remotes"). Der
+Zweig `f5/gui` ist weder in `master` eingespielt noch gepusht — ein Leser auf
+`master` findet dieses Dokument dort nicht.
+
 **Prüfen, ohne diese Liste zu überschreiben.** Ergebnisse in eine Kopie oder in ein
 separates Protokoll schreiben — die beiden letzten Spalten sind dafür vorgesehen.
 
@@ -26,22 +31,32 @@ separates Protokoll schreiben — die beiden letzten Spalten sind dafür vorgese
 | 7 | Tabelle 1200px breit | scrollt horizontal, Seite scrollt nicht seitlich | | |
 | 8 | 400px breit | Menüknopf sichtbar, Leiste einspaltig, Maske einspaltig | | |
 | 9 | Druck eines Belegs | unverändert gegenüber vor diesem Plan | | |
-| 10 | ZUGFeRD-Export einer 0%-Rechnung | BG-23 mit genau einem Eintrag Kategorie Z | | |
-| 11 | Upstream-Merge | git merge upstream/master ohne Konflikt in finance5-Eigendateien | | |
+| 10 | ZUGFeRD-Export einer 0%-Rechnung | BG-23 mit genau einem Eintrag Kategorie Z; Anlage unter Verkauf → Ausgangsrechnungen, Export über die Combobox „Export" → „Factur-X/ZUGFeRD" (siehe Zeile 10) | | |
+| 11 | Upstream-Merge | git merge upstream/master ohne Konflikt in finance5-Eigendateien | maschinell belegt am 2026-12-09, Commit `781c26772` (siehe Zeile 11) | |
 
 Zeile 9 und 10 sind die Regressionssicherung für die Arbeiten, die vor diesem Plan
-erledigt wurden (`99244c595` escaptes HTML-Markup im Druck, `a5dde53b4`
-`PriceTaxCalculator` für BG-23 ohne Steuerkonto).
+erledigt wurden (`99244c595` escaptes HTML-Markup im Druck und `a5dde53b4`
+`PriceTaxCalculator` für BG-23 ohne Steuerkonto — beide vor Planbeginn auf `master`,
+Abschnitt 7).
 
 ## 2. Prüfweg zu jeder Zeile
+
+Für Zeile 10 liegt der ZUGFeRD-Bootstrap aus `AGENTS.md` („Verifikation", Abschnitt ab
+Zeile 350) außerhalb des Repos; er muss einmal unter `/tmp` angelegt und
+`<Mandant>`/`<benutzer>` müssen ausgefüllt sein — Details bei Zeile 10.
 
 Voraussetzung für Zeile 1 bis 8: ein Benutzer mit `menustyle = finance5` und
 `stylesheet = design40`. Beides wird pro Benutzer gesetzt — in den eigenen
 Einstellungen (`am.pl?action=config`,
 `templates/design40_webpages/am/config.html:124`, Option „Finance5 (top menu)") und
 in der Benutzerverwaltung des Administrationsbereichs
-(`controller.pl?action=Admin/login`, `templates/design40_webpages/admin/edit_user.html:79`);
-wählbar ist der Stil in beiden Masken seit `ebed9ac72` und `b39250816`. **Nach jedem
+(`controller.pl?action=Admin/login`, `templates/design40_webpages/admin/edit_user.html:79`,
+Drei-Wege-Auswahl `SL/Controller/Admin.pm:539-546`); wählbar ist der Stil in beiden
+Masken seit `ebed9ac72` und `b39250816`. Für Zeile 10 braucht der Benutzer außerdem
+Mandant und Rechte des Zielmandanten: die Benutzerverwaltung liest
+`SL::Auth::DB->get_users` (`SL/Auth/DB.pm:78-79`) **ohne** Rücksicht auf
+`%myconfig{menustyle}` — ein dort eingestellter Finance5-Stil wirkt also nicht auf die
+Auslieferung, die Abnahme selbst läuft normal über den eigenen Login. **Nach jedem
 Wechsel und nach jedem Deploy von `menus/`- oder `SL/Layout/`-Dateien die
 FCGI-Worker neu starten** (`%SL::Menu::menu_cache` hängt am Prozess, siehe
 Abschnitt 4.4).
@@ -101,7 +116,16 @@ Abschnitt 4.4).
   entsteht **kein** Platzhalter, keine leere Kachel, kein Fehler. Analog für
   `productivity` (Erinnerungen), `part_service_assembly_details` (Artikel),
   `warehouse_contents|warehouse_management` (Lager), `sales_quotation_*` (Angebote),
-  `sales_order_*` (Aufträge), `report & client/feature_balance` (Bilanzen).
+  `sales_order_*` (Aufträge), `report & client/feature_balance` (Bilanzen). Die
+  vollständigen Bedingungen stehen in `menus/user/00-erp.yaml`, maßgeblich ist immer die
+  `access:`-Zeile des Zielknotens: Kunden = `customer_report_view`
+  (`00-erp.yaml:132`), Buchungen = `general_ledger | gl_transactions`
+  (`00-erp.yaml:761`, beide allein genügen —
+  fehlt eines, bleibt die Kachel; die übrigen Bedingungen siehe Zeile 3 des
+  Abschnitts 3.2 in `menus/user/70-finance5.yaml`). Rechte verwaltet die
+  Administration: `controller.pl?action=Admin/login` → Gruppen → Rechteliste
+  (`templates/design40_webpages/admin/edit_group.html:30-37`, angelegt aus
+  `SL/Controller/Admin.pm:548`).
 - **Schon maschinell belegt:** `SL/Layout/Finance5/Quickbar.pm` verwirft Knoten ohne
   `$node->{visible}`; `t/layout/finance5_quickbar.t` prüft den Fall, dass **kein**
   Knoten sichtbar ist (die Leiste zeichnet dann gar nichts, also auch keine Hülle).
@@ -113,7 +137,8 @@ Abschnitt 4.4).
 
 ### Zeile 4 — Klappzustand
 
-- **Weg:** Leiste über den Knopf links oben einklappen, Seite neu laden
+- **Weg:** Leiste über ihren Knopf (`.finance5-quickbar-toggle`, links über den
+  Kacheln) einklappen, Seite neu laden
   (`Strg+R`), Zustand prüfen; dann mit `Tab` zum Knopf und mit `Enter` bzw.
   `Leertaste` schalten; `aria-expanded` in den Developer-Tools beobachten.
 - **Erwartung:** eingeklappt bleibt eingeklappt (Merkschlüssel
@@ -121,14 +146,20 @@ Abschnitt 4.4).
   `public/js/kivi.Finance5Quickbar.js`), der Knopf ist per Tastatur erreichbar und
   bedienbar, und sein Fokus ist sichtbar (dunkelblauer Grund + Kontur, nicht das
   Upstream-Grün — `responsive.less`, Block „Tastaturfokus").
+- **Welcher Knopf:** hier zählt der Leistenknopf `.finance5-quickbar-toggle`
+  (Beschriftung „Schnellzugriff ein-/ausklappen") — **nicht** der Menüknopf
+  `.finance5-nav-toggle` („Menü ein-/ausblenden"), der nur im Schmalbild ≤767px
+  erscheint und das Menü klappt (Zeile 8). Beide Knöpfe kommen mit `hidden` aus der
+  Vorlage und werden erst vom jeweiligen Skript sichtbar.
 - **Gegenzustand ohne JavaScript:** Der Knopf kommt mit `hidden` aus der Vorlage und
   wird erst vom Skript sichtbar; die Liste bleibt ausgeklappt.
-- **Schon maschinell belegt:** `t/layout/finance5_dispatcher.t` (Knopf und Liste
-  kommen mit `hidden` aus der Antwort, Zeilen 102 und 148),
-  `t/css/finance5_responsive.t` (Nadel auf die Fokus-Kette
-  `.finance5-nav-toggle:focus,.finance5-quickbar-toggle:focus{outline:2px solid
-  #1b3f77;…}`, Zeile 248, und auf `…quickbar-toggle[hidden]{display:none}`,
-  Zeile 150). Der Merkschlüssel selbst ist `localStorage` und damit nur im Browser
+- **Schon maschinell belegt:** `t/layout/finance5_dispatcher.t` (beide Knöpfe kommen
+  mit `hidden` aus der Antwort: Leistenknopf im Template-Ausschnitt ab Zeile 102,
+  Menüknopf ab Zeile 146),
+  `t/css/finance5_responsive.t` (Nadel auf die aufgelöste Fokus-Kette
+  `.finance5-skin .finance5-nav-toggle:focus,.finance5-skin .finance5-quickbar-toggle:focus{outline:2px solid
+  #1b3f77;…}`, Zeilen 247-249, und auf `…quickbar-toggle[hidden]{display:none}`,
+  `responsive.less:325`). Der Merkschlüssel selbst ist `localStorage` und damit nur im Browser
   prüfbar.
 - **Fehlschlag heißt:** Skript wird nicht ausgeliefert (`static_javascripts`,
   Auslieferungspfad `public/js/`), oder `localStorage` wirft (privater Modus) —
@@ -145,7 +176,7 @@ Abschnitt 4.4).
   bewusst nicht (Punkt A5). Belege des laufenden Jahres erscheinen, ältere nicht.
   Ein Lesezeichen/eine URL mit eigenen Datumsparametern gewinnt: ist eine der beiden
   Seiten gesetzt, lässt der Helfer den Zeitraum ganz unberührt
-  (`SL/Helper/Finance5.pm:34`, `fa4483939` — halboffene Anfragen bleiben halboffen).
+  (`SL/Helper/Finance5.pm:33-34`, `fa4483939` — halboffene Anfragen bleiben halboffen).
 - **Orte:** `bin/mozilla/ar.pl:1129` (`sub ar_transactions`, Felder
   `transdatefrom`/`transdateto`), `bin/mozilla/gl.pl:471` (`sub generate_report`,
   Felder `datefrom`/`dateto`).
@@ -202,17 +233,27 @@ Abschnitt 4.4).
 ### Zeile 9 — Druck
 
 - **Weg:** Einen Beleg (Rechnung, Lieferschein) drucken — Vorschau genügt — und mit
-  dem Stand vor diesem Plan vergleichen. Der Zweig hat seit Planbeginn **keine**
+  dem Stand vor diesem Plan vergleichen. Der Zweig hat seit `99244c595` **keine**
   Druckvorlage geändert, außer den sechs Spenderdateien von `8cc7d44ba`; das lässt
   sich maschinell zeigen, der Sichtvergleich dient nur der Absicherung.
 - **Maschinell nachprüfbar:**
   ```bash
-  git log --oneline 99244c595..HEAD -- templates/print SL/Template
+  git log --oneline --first-parent 99244c595..HEAD -- templates/print SL/Template
   ```
   Erwartet: nur `8cc7d44ba` (sechs Spenderdateien in `templates/print/Standard`,
-  bytegleich mit `marei/`, damit das DB-Setup überhaupt durchläuft). Kein anderer
-  Treffer. Zusätzlich die Drift-Prüfung aus `AGENTS.md` („Verifikation") — erwartet:
-  keine `DRIFT:`-Zeile.
+  bytegleich mit `marei/`, damit das DB-Setup überhaupt durchläuft). Kein eigener
+  Treffer außer diesem. **`--first-parent` ist nötig:** ohne die Option sammelt git
+  auch die gemergten Upstream-Zweige ein — schon `781c26772` erscheint in der vollen
+  Lesart (`git log --oneline --full-history 99244c595..HEAD -- templates/print
+  SL/Template`, heute zwei Treffer), und nach jedem weiteren Merge kämen alle
+  Upstream-Commits dazu, die je `templates/print` oder `SL/Template` geändert
+  haben. **Zwei Lesarten trennen:** *eigene Commits* = das Kommando oben, gleichwertig
+  `git log --oneline ^99244c595 ^upstream/master HEAD -- templates/print SL/Template`
+  (beide heute: nur `8cc7d44ba`); *alles einschließlich Upstream* = die
+  `--full-history`-Variante — sie dient dem Nachschauen, nicht dem Gate. Ein
+  Zusatztreiber, der von `upstream/master` aus erreichbar ist, ist **kein**
+  Planverstoß. Zusätzlich die Drift-Prüfung aus `AGENTS.md` („Verifikation") —
+  erwartet: keine `DRIFT:`-Zeile.
 - **Fehlschlag heißt:** ein GUI-Task hat ins Drucksystem gegriffen — das ist ein
   Planverstoß, kein Optikproblem. Für `99244c595` (escaptes HTML-Markup in
   Langtexten) gilt die Abnahme ausdrücklich **nicht**: das ist Vorarbeit außerhalb
@@ -220,9 +261,15 @@ Abschnitt 4.4).
 
 ### Zeile 10 — ZUGFeRD/Factur-X einer 0%-Rechnung
 
-- **Weg:** Rechnung mit Nullsteuersatz (§12 Abs. 3 UStG, ohne Steuerkonto)
-  anlegen/exportieren; das XML mit dem Bootstrap-Skript aus `AGENTS.md`
-  („Verifikation", Abschnitt ZUGFeRD-Ausgabe) erzeugen:
+- **Weg:** Rechnung mit Nullsteuersatz (§12 Abs. 3 UStG, ohne Steuerkonto) anlegen —
+  Verkauf → Ausgangsrechnungen → Neue Rechnung, Maske `ar.pl?action=add` — und
+  **exportieren**: auf dem Beleg die Combobox „Export" → „Factur-X/ZUGFeRD"
+  (`SL/Controller/Invoice.pm:1211`, sendet `action=download_factur_x_xml` mit dem
+  Formular; Knopf deaktiviert, wenn der Mandant Factur-X nicht freigeschaltet hat).
+  Alternativ, ohne Browser: das XML direkt mit dem Bootstrap-Skript aus `AGENTS.md`
+  erzeugen — „Verifikation", Abschnitt ab Zeile 350 („ZUGFeRD-Ausgabe eines Belegs
+  erzeugen"); es liegt **außerhalb des Repos** (z. B. `/tmp/<skript>.pl`), und die
+  Platzhalter `<Mandant>` und `<benutzer>` sind vor dem Lauf auszufüllen. Aufruf:
   `perl /tmp/<skript>.pl <ar.id> > /tmp/rechnung.xml`.
 - **Erwartung:** Im `ApplicableHeaderTradeSettlement` genau **ein**
   `ram:ApplicableTradeTax` je verwendeter Steuerkategorie; für 0 % mit
@@ -284,7 +331,7 @@ Referenz.
 | Waren → heute „Artikel" | `ic.pl?searchitems=part&title=Waren&…generate_report…` | `ic.pl?action=search&searchitems=article` (`master_data_reports_articles`) | Bericht → Suchmaske; Name folgt dem Menü (A19) |
 | Lager | `wh.pl?action=generate_report&l_warehousedescription=Y&…` | `wh.pl?action=report` (`warehouse_reports_warehouse_content`) | gleicher Bericht, andere Parameter |
 | Angebote | `oe.pl?…nextsub=orders&…type=sales_quotation` + Jahr-Cookie | `oe.pl?action=search&type=sales_quotation` (`ar_reports_quotations`) | Bericht → Suchmaske; Cookie entfällt (A6) |
-| Aufträge | `oe.pl?action=orders&…type=sales_order` + Jahr-Cookie | `oe.pl?action=search&type=sales_order` (`finance5_sales_orders`) | eigener Knot, eigene Beschriftung (A16) |
+| Aufträge | `oe.pl?action=orders&…type=sales_order` + Jahr-Cookie | `oe.pl?action=search&type=sales_order` (`finance5_sales_orders`) | eigener Knoten, eigene Beschriftung (A16) |
 | Rechnungen | `ar.pl?action=Weiter&nextsub=ar_transactions&open=1&closed=1&l_…` + Jahr-Cookie | `ar.pl?action=search&nextsub=ar_transactions` (`ar_reports_invoices_credit_notes_ar_transactions`) | Vorauswahl wirkt erst in der Liste (A5) |
 | Buchungen | `gl.pl?action=generate_report&…category=X&…` + Jahr-Cookie | `gl.pl?action=search` (`general_ledger_reports_journal`) | dito |
 | Bilanzen | `rp.pl?title=Summen-+und+Saldenliste&nextsub=generate_trial_balance&reporttype=custom&duetyp=13&…` + Kurz-Jahr-Cookie | `rp.pl?action=report&report=balance_sheet` (`reports_balance_sheet`) | **anderes Dokument** (A18) |
@@ -361,6 +408,31 @@ git diff --name-only upstream/master HEAD | grep -v "^templates/print\|^f5-image
   Upstream-PR sind `templates/print/RB/firma/{ident.tex,euro_account.tex,briefkopf.png}`
   zu neutralisieren.
 - **Erwartung Zeile 2: `0`.**
+**Legende zur Erlaubnisliste** — jeder Eintrag des dritten Befehls (Code oben) mit
+Herkunft und Grund. Bei Präfixen gilt die Begründung für alle darunter fallenden
+Dateien der Diff-Liste.
+
+| Eintrag der Liste | Herkunft | Begründung |
+|---|---|---|
+| `^SL/Template/` | Commit `99244c595` (Planbeginn `9f86907a6`) | escaptes HTML-Markup in Langtexten (`LaTeX.pm`, `OpenDocument.pm`, `Simple.pm`); **paralleler Fix vor Planbeginn, kein GUI-Bestandteil**, Upstream-PR-Kandidat (Abschnitt 7) |
+| `^bin/mozilla/ar\.pl$`, `^bin/mozilla/gl\.pl$` | Task 6 (`f7e2cac65`, `fa4483939`) | die Listen wohnen in diesen Legacy-Skripten (`ar.pl:1129` `sub ar_transactions`, `gl.pl:471` `sub generate_report`); ein Filter stattdessen in `SL/AR.pm`/`SL/GL.pm` hätte dieselben Listen für Altzugriffe mitumgestellt und gemergte Belege über `bin/mozilla/cp.pl:196` (Kundenrechnung → `AR->ar_transactions`) **unfindbar gemacht** — Vorsatz, nicht Versehen |
+| `^SL/Controller/` (hezu: `Admin.pm`), `^templates/design40_webpages/am/config.html`, `^templates/design40_webpages/admin/edit_user.html` | Task 2/2b (`adade538f` Auswahl, `ebed9ac72`, `d3840c4ea`, `b39250816`) | Menüstil `finance5` in beiden Masken wählbar (`SL/Controller/Admin.pm:539-546`, `edit_user.html:79`, `config.html:124`); die Voreinstellung `neu` in `Admin.pm:123` bleibt unangetastet |
+| `^SL/Layout/Dispatcher.pm` | Task 2 (`adade538f`) | zwei Zeilen (`use SL::Layout::Finance5;` + Registrationszeile in `sub new`); **Operatorentscheid gegen eine `modules/override`-Kopie** — die Kette wäre sonst dupliciert und bei jedem Upstream-Wechsel konfliktbehaftet; PR-Kandidat (Abschnitt 7) |
+| `^SL/Helper/UNECERecommendation20.pm`, `^SL/DB/Helper/PriceTaxCalculator.pm` | vor dem Plan (Linie `master`, AGENTS.md „Stand der Portierung") | ZUGFeRD-Fixes: Einheiten kWh/kWp/`x`, `taxes_by_tax_id` auch ohne Steuerkonto (BG-23, Verstoß gegen BR-Z-01); gehören als Fix nach upstream, nicht GUI |
+| `^locale/` | Task 2b (`ebed9ac72`, `d3840c4ea`) | `t/structure/locales.t` erzwingt Paar-Dateien: jede neue msgid muss in `de/all` **und** `en/all` stehen, englischer msgstr leer |
+| `^templates/.gitignore` | `2a9a4e370` | **Datenpolitik**: echtes Mandantengut (`think5`, `deltamind`, `demo*`) dauerhaft aus dem Track, Regel vom alten Zweig übernommen |
+| `^public/js/kivi.Finance5`, `^templates/design40_webpages/menu/finance5_quickbar.html`, `^SL/Layout/Finance5` (`.pm`, `Quickbar.pm`), `^SL/Helper/Finance5.pm`, `^public/css/design40/less/finance5/`, `^menus/user/70` | Tasks 1-6 | **neue Dateien**, keine Upstream-Dateien — Konflikte nur, wenn upstream dieselben Pfadnamen erfindet (Zeile 11) |
+| `^templates/print`, `^f5-images`, `^README.md`, `^LICENSE` | vor dem Plan | übernommen: Druckvorlagensätze (`RB` angepasst, `marei`/`mersiha` eigen, `Standard` mit sechs Spenderdateien aus `8cc7d44ba`), Skin-Bilder, README, Lizenz — alles Bestand der `master`-Linie, nicht dieses Plans |
+| `^AGENTS.md`, `^doc/`, `^docs/`, `^t/` | alle Tasks | Doku dieses Zweigs und **neue** Testdateien (`t/` enthält ausschließlich Eigenerzeugtes: `t/css/`, `t/layout/`, `t/menu/`, `t/template/`, `t/controllers/`, `t/structure/finance5_upstream_touches.t`) |
+| `^SL/Dispatcher.pm` | — | **von diesem Zweig nie berührt** (Diff gegen `upstream/master` ist leer); Listenmitglied nur, weil die Request-Kette je nach Ausprägung dort anfassen *könnte* — bewusst toleriert, damit künftige Griffe nicht sofort als Liste versagt aussehen |
+
+Die Liste ist bei mehreren Präfixen **bewusst permissiv**: `^SL/Controller/`,
+`^t/`, `^locale/`, `^doc/`, `^docs/` (und `^public/css/design40`, `^templates/print`)
+erlassen jede Datei unter diesem Pfad, nicht nur die tatsächlich berührten. Sie ist
+ein Wecker gegen vergessene Begründungen, kein Ersatz für sie — jeder Treffer, den
+die Liste durchlässt, muss weiterhin im eigenen Commit begründet sein, und neue
+Präfixe kosten einen Begründungscommit.
+
 - **Erwartung Zeile 3: leer.** Der Abgleich steht erst seit dem Upstream-Merge
   `781c26772` unter null; vor dem Merge meldete er `SL/SEPA/XML.pm`,
   `scripts/generate_client_js_actions.tpl` und fünf `public/js/*.js` — das war keine
@@ -386,10 +458,11 @@ done
 - **Erwartet:** `bytegleich` (Stand 2026-12-09: 155870 Bytes; `less` 4.9.1,
   `less-plugin-clean-css` 1.6.0) und keine `DRIFT:`-Zeile.
 - **Fehlschlag heißt:** LESS geändert und `style.css` nicht nachgebaut — dann ist
-  ausgeliefertes Design und Quelltext getrennt, und die Nadeln von
-  `t/css/finance5_theme.t`/`t/css/finance5_responsive.t` auf den *aufgelösten* Wert
-  sind die einzige Stelle, die das sonst noch bemerkt. Bei abweichenden Bytes zuerst
-  die Plugin-Versionen vergleichen.
+  ausgeliefertes Design und Quelltext getrennt. Die Nadeln von
+  `t/css/finance5_theme.t`/`t/css/finance5_responsive.t` lesen die committete Datei,
+  bemerken einen vergessenen Nachbau also **nicht** (Punkt A22) — dieser Vergleich
+  hier ist das einzige Mittel dagegen. Bei abweichenden Bytes zuerst die
+  Plugin-Versionen vergleichen.
 
 ### 4.4 Nach dem Deploy: FCGI-Worker neu starten
 
@@ -407,11 +480,13 @@ alten Stand — erst neu starten, dann beurteilen.
 
 ## 5. Bekannte Abweichungen und offene Entscheidungen
 
-Die siebzehn Punkte des Plan-Führers stehen unter A1 bis A17, in dessen Reihenfolge
-und mit ihrer Herkunft. A18 bis A21 sind Befunde, die erst beim Abnahmevergleich
-(Task 7) aufgefallen sind. Kurz nach Themen: Aussehen A1-A3, A12; Sprache/Typografie
-A4, A9; Jahresvorauswahl A5-A7; Scripting, Menü und Kacheln A8, A16, A18-A20;
-Testwächter A10, A11, A13, A14; Betrieb und Umgebung A15, A17, A21.
+Die Punkte A1 bis A17 stammen aus dem Führer des Plans — unverändert, aber **nicht**
+in dessen Reihenfolge: numeriert ist nach Herkunft (Task 1 bis 6) und Thema, der
+Plan-Führer selbst geht durchnummeriert von Task zu Task. A18 bis A21 sind Befunde
+dieser Abnahme (Task 7); A22 bis A24 wurden beim Nachlesen der Task-Berichte
+(1/2b/5) nachgetragen. Die Herkunft steht in jedem Punkt. Kurz nach Themen: Aussehen A1-A3, A12, A24; Sprache/Typografie A4, A9;
+Jahresvorauswahl A5-A7; Scripting, Menü und Kacheln A8, A16, A18-A20;
+Testwächter A10, A11, A13, A14, A22, A23; Betrieb und Umgebung A15, A17, A21.
 
 ### A1 — Kacheln sind nackte Textlinks, der Leistenknopf bleibt upstream-grün
 
@@ -467,7 +542,7 @@ Testwächter A10, A11, A13, A14; Betrieb und Umgebung A15, A17, A21.
 - **Offene Entscheidung:** Kompaktheit auf schmalen Fenstern (Akkordeon, eigene
   Zeile nur für die Kapsel „Export", oder kürzere Kacheltexte).
 
-### A4 — Wortumbruch ist hart, ohne Trennungsstrich
+### A4 — Wortumbruch ist hart, ohne Trennstrich
 
 - **Herkunft:** Task 5, gemessen.
 - **Befund:** Getrennt wird hart, weil die Auslieferung kein `lang`-Attribut setzt —
@@ -486,8 +561,9 @@ Testwächter A10, A11, A13, A14; Betrieb und Umgebung A15, A17, A21.
   (`Von 1. Januar 2026 bis 31. Dezember 2026`, gemessen mit Belegen 2026/2021),
   aber `templates/design40_webpages/ar/search.html` und `gl/search.html` zeigen
   leere Datumsfelder: `SL/Presenter::Tag.pm:614` (`date_tag`) nimmt den Wert nur als
-  Argument, nicht aus `$::form`. Nachgemessen: `value=""`, auch wenn
-  `$::form->{transdatefrom}` gesetzt ist.
+  Argument, nicht aus `$::form`. **Im Test gemessen**
+  (`t/controllers/finance5_year_preselect.t`, keine Browserbeobachtung): `value=""`,
+  auch wenn `$::form->{transdatefrom}` gesetzt ist.
 - **Was Vorbelegen bräuchte:** beide Templates ändern (zwei weitere Upstream-Dateien
   auf der Erlaubnisliste) plus denselben Helfer-Aufruf in `sub search` von
   `bin/mozilla/ar.pl` und `bin/mozilla/gl.pl`. Das AP-Gegenstück zeigt, wie es
@@ -627,7 +703,7 @@ Testwächter A10, A11, A13, A14; Betrieb und Umgebung A15, A17, A21.
 - **Befund:** Der Upstream-Knoten `ar_reports_sales_orders` (order 300) heißt seit
   dieser Datei „Auftragsbestätigungen" und zeigt dieselbe Adresse
   (`oe.pl?action=search&type=sales_order`). Für die 2013er Kachelbeschriftung
-  „Aufträge" wurde ein zweiter Knot `finance5_sales_orders` (order 310, eigenes
+  „Aufträge" wurde ein zweiter Knoten `finance5_sales_orders` (order 310, eigenes
   `access:` aus dem Original übernommen) angelegt. Beide stehen also im selben
   Untermenü auf derselben Adresse mit verschiedenen Namen.
 - **Status:** einzige erlaubte Doppelroute; `t/menu/finance5_menu.t` (3d/3e/3f)
@@ -657,8 +733,9 @@ Testwächter A10, A11, A13, A14; Betrieb und Umgebung A15, A17, A21.
   Upstreams Bilanzbericht (`reports_balance_sheet`).
 - **Folge für die Abnahme:** Zeile 2 ist für diese Kachel **nicht** im Sinne „wie
   2013" erfüllbar, solange `a6d99dcd4` nicht portiert ist — die SuSa-Seite bietet
-  ohne ihn keine Exporte an. Kommentar in `SL/Layout/Finance5.pm:19-31` liest sich,
-  als sei das der 2013er Ziel; das ist er nicht.
+  ohne ihn keine Exporte an. Der Kommentar in `SL/Layout/Finance5.pm:14-15` („jedes
+  zeigt wie 2013 eine Liste") liest sich, als sei das der 2013er Ziel; für diese
+  Kachel ist er es nicht.
 - **Offene Entscheidung:** Kachel auf den Upstream-Knoten `reports_trial_balance`
   (SuSa, `menus/user/00-erp.yaml:926`) umhängen und die Exporte als eigenen Task
   portieren, oder Bilanz als „verbessertes" Ziel bestätigen und den Kommentar in
@@ -722,9 +799,94 @@ Testwächter A10, A11, A13, A14; Betrieb und Umgebung A15, A17, A21.
   `is_mobile` für diesen Stil aushebeln), oder bleibt 4.1.1s Mobile-Layout
   (`SL::Layout::Material`) der Telefon-Auftritt?
 
+### A22 — Die Theme-Nadeln färben nur ihre eigenen Variablen; ein Alt-Farbwechsel ohne CSS-Bau bleibt grün
+
+- **Herkunft:** Task 1, Nachzug nach dem Review (`t/css/finance5_theme.t`).
+- **Befund:** Der Test hält die Farben als **hart kodierten String** in der
+  committeten `style.css` fest (`built_contains('.finance5-skin{background-color:
+  #eef1f6}')`, Zeile 51) — aufgelöste Werte statt Markerwörter, das war der
+  Review-Nachzug. Damit liest er **stets die committete Datei, nie einen frischen
+  Build**: wer eine bestehende Upstream-Variable umfärbt — `@brand-color`, erreichbar
+  durch einen Overschreib-Eintrag in `custom_less_variables.less` ab Zeile 24
+  („MY OVERRIDE VARIABLES"; heute steht dort kein solcher) —, ohne `style.css`
+  nachzubauen, lässt die Suite grün; dieselbe Lücke gilt für den Fall „LESS
+  angehängt und neu gebaut, aber keine neue Nadel aufgenommen", den der
+  Testkommentar (Zeilen 36-40) selbst als „bleibt hier unbemerkt; das leistet kein
+  Test" benennt.
+- **Maß, das die Lücke heute deckt:** Abschnitt 4.3 (Build gegen committete
+  `style.css` `cmp`-testen) — ein Gate, kein Test. Folgetasks haben das wiederholt
+  angewandt (Task 5: „Build nach jeder LESS-Änderung, sonst sind die Nadeln der
+  Responsive-Suite auf *aufgelöste Werte* blind für vergessene Bauten").
+- **Wenn man doch schließen will:** ein Test, der `lessc` aufruft und mit
+  `style.css` vergleicht, wäre möglich (Node verfügbar), bremst aber die Suite und
+  dupliziert 4.3; eine Nadel auf `@brand-color` allein hälfe nichts, weil die
+  Umfärbung selbst ungetestet bliebe. Bewusst nicht geschehen — dokumentieren statt
+  bauen.
+
+### A23 — `t/` compilt `->render`-Vorlagen nicht: Masken wie `admin/edit_user.html` waren durch `t/004template.t` nicht gedeckt
+
+- **Herkunft:** Task 2b, Nebenbefund (`task-2b-report.md`, Abschnitt
+  „Nachweis über den grep hinaus"); für diese Abnahme fortgeschrieben durch
+  `t/template/design40_menu_render.t` (`d5aa44579`, Task 4).
+- **Befund:** `t/Support/Templates.pm:135-149` sammelt nur per `->display`
+  referenzierte Vorlagen ein. `admin/edit_user.html` läuft über
+  `->render('admin/edit_user', …)` (`SL/Controller/Admin.pm:617`) — die Datei war
+  zwar vorhanden, aber `t/004template.t` hat nie über sie gesagt, ob sie syntaktisch
+  läuft. Analog die neue `menu/finance5_quickbar`: sie hängt an
+  `->render('menu/finance5_quickbar', …)` (`SL/Layout/Finance5.pm:103`), also
+  außerhalb des Sammlers. Beide Lücken sind heute dadurch gedeckt, dass
+  `t/template/design40_menu_render.t` die Leisten-Vorlage einmal mit Einträgen und
+  einmal leer durch echten TT-Render laufen lässt; `edit_user.html` bleibt — bis
+  Task 6 dort denselben Nachweis führte (Renderlauf mit echtem
+  `all_menustyles`-Schlüssel, `finance5_year_preselect.t`-Gegenstück der
+  Menüstil-Auswahl). Ein allgemeiner Strukturtest für alle
+  `->render`-Vorlagen wäre die eigentliche Lösung und ist **offen** —
+  Upstream-Anfrage oder eigener Nachzug, nicht Teil dieses Plans.
+- **Folge für die Abnahme:** Wo diese Liste Compile-Prüfung durch
+  `t/004template.t` anführt, gilt sie nur für `->display`-Vorlagen;
+  Leisten-Vorlage und Admin-Maske sind durch die genannten Renderläufe belegt.
+
+### A24 — Der 1110px-Breakpoint trägt bewusst keine einzige Regel
+
+- **Herkunft:** Task 5 (Plan: „Breakpoints übernehmen, die Upstream schon benutzt:
+  479/767/1023/1110 — keine neuen"); Begründung gemessen und verworfen
+  (`task-5-report.md`).
+- **Befund:** Upstreams 1110er-Stufe (`public/css/design40/less/responsive.less:117`)
+  ist ein leerer Block. Die Vorgabe „alle vier benutzt" ist hier **bewusst nicht**
+  erfüllt, weil nichts bricht: der Menüstreifen braucht 1303px für eine Reihe (eine
+  Reihe also erst ab ~1330px, nicht bei 1110px), die Aktionsleiste übersteht erst
+  unterhalb ~597px, die Maskengruppen erst unterhalb 767px. Eine Regel auf dieser
+  Stufe wäre toter Code; „keine neuen Breakpoints" bleibt erfüllt.
+- **Offene Entscheidung:** gilt die Planvorgabe wörtlich (dann: 1110er-Stufe
+  füllen, obwohl nichts umschlägt) oder gemessen (dann: Abweichung dokumentieren —
+  dieser Punkt). Nachtrag der Abnahme: die 1023er-Stufe liegt in Upstream als
+  **`min-width`** (`responsive.less:66`), in der Finance5-Schicht als **`max-width`**
+  (`finance5/responsive.less:185`) — dieselbe Zahl, zwei gegenläufige Bedeutungen,
+  aus dem Plan so übernommen und in Abschnitt 2.9 der Liste als 1023er-Stufe mit
+  fünf Spuren gemessen beschrieben. Verwechselt werden können sie nur, wer die
+  LESS-Dateien nebeneinander liest; im gebauten `style.css` stehen beide Ketten.
+- **Wenn es jemanden stört:** Nadel in `t/css/finance5_responsive.t` wäre schnell
+  möglich (Prüfung zählt `@media`-Stufen), ändert aber nichts am Bild.
+
 ## 6. Ergebnis bei Erstellung der Liste (2026-12-09)
 
-Mechanisch geprüft, mit echtem Output in `.superpowers/sdd/task-7-report.md`:
+Mechanisch geprüft. **Belegort:** die rohen Protokolle aller Läufe — vollständige
+TAP-Ausgaben, Shell-Logs der Gates, Umgebungsstand — liegen nur auf dieser Maschine
+unter `.superpowers/sdd/` (`task-7-report.md`, `gates/`) und sind **in keinem Clone**:
+`.superpowers/sdd/.gitignore` (`*`) schließt sie aus, bewusst, weil sie Pfade,
+Benutzernamen und Mandantenkennungen enthalten können. Die Tabelle hier ist die
+Abschrift der entscheidenden Zeilen; wer sie nachprüfen will, braucht den Befehl und
+läuft ihn selbst (Abschnitte 4.1 bis 4.3). Die drei Zeilen, auf die sich alles
+Weitere stützt, wörtlich aus dem Protokoll:
+
+```
+$ PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl          (Volllauf)
+Files=126, Tests=44847, 374 wallclock secs → Result: PASS
+$ git grep -I -E -e "Think5" -e "DE[0-9]{9,}" HEAD -- templates users   (4.2, Zeile 1)
+→ 13 Treffer, alle templates/print/*/firma/, kein Think5-Treffer
+$ git diff --name-only upstream/master HEAD | grep -v "<Erlaubnisliste 4.2>"  (4.2, Zeile 3)
+→ leer (bei 202 geänderten Dateien gegen upstream/master)
+```
 
 | Lauf | Ergebnis |
 |---|---|
@@ -739,6 +901,7 @@ Mechanisch geprüft, mit echtem Output in `.superpowers/sdd/task-7-report.md`:
 | Upstream-Erlaubnisliste | leer (202 geänderte Dateien gegen `upstream/master`, alle erlaubt) |
 | LESS-Bau gegen committete `style.css` | bytegleich, 155870 Bytes |
 | Drift-Prüfung `Standard` ↔ `marei` | keine Drift |
+| Nachzug Struktur/Politik **nach** dem Abnahme-Commit (`t/002goodperl.t t/005no_tabs.t t/006spellcheck.t t/007broken_links.t t/011pod.t t/structure/*.t`) | `Files=13, Tests=13946`, `Result: PASS` — der einzige Beleg, dass dieses Dokument und die `AGENTS.md`-Änderung die Rebootests nicht brechen (kein Test scannt Markdown; die Suiten prüfen Perl/Templates/POD/Links) |
 
 Nicht mechanisch prüfbar und damit **dem Operator vorbehalten**: die Zeilen 1-8 in
 einem echten Browser (Farben, Klappzustand, Tastaturfokus, Menüüberzug), Zeile 9

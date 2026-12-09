@@ -104,7 +104,8 @@ Der ausführliche Umsetzungsplan mit einzeln abarbeitbaren Tasks liegt in
   Abnahme gegen 2013, bekannte Abweichungen und offene Entscheidungen stehen in
   **`doc/finance5-abnahme.md`** — die Commits dazu in der Tabelle unten.
 
-Offen — die 12 Commits des Legacy-Zweigs, grob nach Aufwand:
+Legacy-Commits und ihr Portierungsstand, grob nach Aufwand (`git cherry
+master f5/legacy-2018.4.80` listet von den zwölf nur noch die offenen):
 
 | Commit | Datum | Was es tut | Portierung |
 |---|---|---|---|
@@ -140,7 +141,7 @@ Stand der Tasks (gemessen 2026-12-09, jeder Task nach einer Review-Runde abgesch
 | 7 | Abnahme: `doc/finance5-abnahme.md` | dieser Commit |
 
 Upstream ist mit `781c26772` auf die Spitze `65dc5c130` zusammengeführt. Offen aus der
-Abnahme: siebzehn Punkte des Plan-Führers plus vier eigene Befunde, alle in
+Abnahme: siebzehn Punkte des Plan-Führers plus sieben eigene Befunde (A18-A24), alle in
 `doc/finance5-abnahme.md`, Abschnitt 5.
 
 ## Datenpolitik — vor jedem Push prüfen
