@@ -52,6 +52,10 @@ Regeln daraus:
   erreichbar ist. Maßstab ist der Inhalt: `git diff upstream/master master` (136 Dateien,
   davon drei außerhalb von `templates/`: `README.md`,
   `SL/DB/Helper/PriceTaxCalculator.pm`, `SL/Helper/UNECERecommendation20.pm`).
+  Auf dem Oberflächenzweig `f5/gui` sind es nach dem Upstream-Merge `781c26772` und
+  der Abnahme-Doku 202 Dateien, 60 davon außerhalb von `templates/`. Erlaubnisliste und Begründung
+  jeder berührten Upstream-Datei: `doc/finance5-abnahme.md`, Abschnitt 4.2 — der
+  Abgleich muss leer ausgehen.
 
 ## Arbeitsablauf im Alltag
 
@@ -90,27 +94,54 @@ Der ausführliche Umsetzungsplan mit einzeln abarbeitbaren Tasks liegt in
   auflösen. Bewusst nicht übernommen: `Thumbs.db` (Windows-Vorschaucache). Doppelte
   Datei: `lx-office-erp.png` ist bytegleich mit `finance5.png` und nur wegen der
   Referenzen im alten Zweig mit drin.
+* **Die Oberfläche** (Zweig `f5/gui`, Tasks 1 bis 6 des Plans): Theme über die
+  LESS-Hooks in `public/css/design40/less/finance5/`, Layoutklasse
+  `SL/Layout/Finance5.pm` mit dem Wrapper `finance5-skin`, `menustyle = finance5`
+  in beiden Masken wählbar, Menü auf die elf 2013er Top-Level überlagert
+  (`menus/user/70-finance5.yaml`), Schnellzugriffsleiste aus neun Menü-Knoten,
+  responsive Schicht (`finance5/responsive.less`, `public/js/kivi.Finance5Nav.js`)
+  und Jahresvorauswahl in Rechnungs- und Hauptbuchliste (`SL/Helper/Finance5.pm`).
+  Abnahme gegen 2013, bekannte Abweichungen und offene Entscheidungen stehen in
+  **`doc/finance5-abnahme.md`** — die Commits dazu in der Tabelle unten.
 
 Offen — die 12 Commits des Legacy-Zweigs, grob nach Aufwand:
 
 | Commit | Datum | Was es tut | Portierung |
 |---|---|---|---|
-| `e745f1c82` | 2016-02-12 | Jahres-Vorauswahl in Rechnungs- und Hauptbuch-Übersichten | neu bauen: Filter in `SL/Controller/{Invoice,GL}.pm` + Presenter, alte Stellen existieren nicht mehr |
-| `a6d99dcd4` | 2016-12-31 | „Dinance5"-Bilanz-PDF und automatische Eröffnung/Schlussbilanz | prüfen, ob upstream-Berichte das schon decken; sonst eigenständiger Controller |
-| `12868dc3f` | 2018-04-11 | Menüpunkt Bilanz + Verlinkung Online-Service | Teil der GUI-Portierung (`menus/user/`) |
-| `d12d8981c` | 2020-10-09 | Angebote ins Quick-Menü | Teil der GUI-Portierung |
-| `30b14b0eb` | 2023-01-15 | 0% USt. und Menüpunkt Aufträge | Fachlich erledigt (siehe oben); der `OE.pm`-Zweizeiler `>= 0` ist **nicht** übernommen — er umgeht die `taxrate == 0`-Fallunterscheidung und riskiert „Illegal division by zero" im Auftragsdruck. Menüpunkt gehört zur GUI-Portierung |
+| `e745f1c82` | 2016-02-12 | Jahres-Vorauswahl in Rechnungs- und Hauptbuch-Übersichten | **übernommen** (Task 6: `f7e2cac65`, `fa4483939`). Nicht als Dropdown, sondern als Voreinstellung in den Listen: Helfer `SL/Helper/Finance5.pm`, aufgerufen in `bin/mozilla/ar.pl:1129` und `bin/mozilla/gl.pl:471` — die im Plan geratenen `SL/Controller/{Invoice,GL}.pm` haben an dieser Stelle keine Parameter. Suchmasken-Felder bleiben leer, „alle" hat keinen Schalter, `ap.pl` ist unvoreingestellt: Punkte A5-A7 der Abnahme |
+| `a6d99dcd4` | 2016-12-31 | „Dinance5"-Bilanz-PDF und automatische Eröffnung/Schlussbilanz | prüfen, ob upstream-Berichte das schon decken; sonst eigenständiger Controller. **Nicht portiert**, und die Bilanzen-Kachel zeigt deshalb Upstreams Bilanz statt der SuSa mit den Exportknöpfen (Punkt A18) |
+| `12868dc3f` | 2018-04-11 | Menüpunkt Bilanz + Verlinkung Online-Service | **teilweise portiert** (Task 4: `94e8c8802`, `bb269912a`): die Kachel „Bilanzen" und ihr Menüpunkt sind da, aber als `reports_balance_sheet` und nicht wie 2013 als SuSa-Sprung (`rp.pl?nextsub=generate_trial_balance…`). Die Verlinkung auf den Online-Service in `templates/webpages/rp/html_report_susa.html` gehört zu `a6d99dcd4` und ist offen |
+| `d12d8981c` | 2020-10-09 | Angebote ins Quick-Menü | **übernommen** (Task 4: `94e8c8802`, `bb269912a`) als Kachel auf den Menü-Knoten `ar_reports_quotations` |
+| `30b14b0eb` | 2023-01-15 | 0% USt. und Menüpunkt Aufträge | Fachlich erledigt (siehe oben); der `OE.pm`-Zweizeiler `>= 0` ist **nicht** übernommen — er umgeht die `taxrate == 0`-Fallunterscheidung und riskiert „Illegal division by zero" im Auftragsdruck. Menüpunkt **übernommen** (Task 4): eigener Knoten `finance5_sales_orders` in `menus/user/70-finance5.yaml`, weil Upstream den gleich adressierten Punkt zu „Auftragsbestätigungen" umbenannt hat (Punkt A16) |
 | `5942c8e78` | 2026-03-11 | Prototyping: Perl-UDS-Server + Node-Client (4329 Zeilen) | eigenes Experiment, nicht Produktkern — vor einer Übernahme Lizenz und Wartung klären |
 | `6f4e74ba4` | 2026-03-11 | Startskripte für zwei Umgebungsserver | Umgebungsbezogen, gehört nicht in ein öffentliches Repo |
 | `d5985c99a`, `cf416f59e`, `5d28b3d98`, `1ce85eb0c`, `661da1f95` | 2018–2020 | Versionsnummern, README, eine Bilddatei | erledigt oder gegenstandslos |
 
-Die GUI ist der große Brocken: `menus/erp.ini`,
+Die GUI war der große Brocken und ist auf `f5/gui` durchgearbeitet (Plan: Tasks 0 bis
+6, Abnahme: Task 7). Die 2013er Dateien `menus/erp.ini`,
 `templates/webpages/menu/header.html`, `login_screen/user_login.html`,
-`login/company_logo.html` und `admin/adminlogin.html` aus 2013 existieren in 4.1.1 nicht
-mehr (heute `menus/user/` und `templates/design40_webpages/`). Direkt übernehmbar sind
-neue Dateien: `SL/Layout/Finance5.pm`, `css/finance5/` und `css/image/` — `f5-images/`
-ist bereits übernommen. Die Registrierung selbst sind zwei Zeilen in
-`SL/Layout/Dispatcher.pm`.
+`login/company_logo.html` und `admin/adminlogin.html` existieren in 4.1.1 nicht mehr
+(heute `menus/user/` und `templates/design40_webpages/`) und wurden nachgebaut, nicht
+kopiert; `css/finance5/` und `css/image/` aus 2013 sind **nicht** übernommen — das
+Theme liegt jetzt über die LESS-Hooks in `public/css/design40/less/finance5/`.
+
+Stand der Tasks (gemessen 2026-12-09, jeder Task nach einer Review-Runde abgeschlossen):
+
+| Task | Was er liefert | Commits |
+|---|---|---|
+| 0 | Testbasis: Test-DB zum Laufen gebracht, Suiten dokumentiert | `8cc7d44ba`, `f893cbe2a`, `ef9916e6a` |
+| 1 | Theme über `custom.less`/`custom_less_variables.less` (`@f5-*`), Wrapper-Klasse `finance5-skin`, gebauter Stand in `public/css/design40/style.css` | `f30621bd1`, `7bbf01439` |
+| 2 | `SL/Layout/Finance5.pm` (erbt `SL::Layout::V3`), Registrierung in `SL/Layout/Dispatcher.pm`, Haut-Wrapper über `pre_content`/`post_content` | `adade538f`, `64613d50f` |
+| 2b | `menustyle = finance5` in beiden Masken wählbar (`SL/Controller/Admin.pm`, `am/config.html`, `admin/edit_user.html`), Locale de+en | `ebed9ac72`, `d3840c4ea`, `b39250816` |
+| 3 | Menüüberlagerung auf die elf 2013er Top-Level, `webshop` über `access:` | `6d98db7f9`, `d5aa44579` |
+| 4 | Schnellzugriffsleiste aus neun Menü-Knoten (`SL/Layout/Finance5/Quickbar.pm`, `menu/finance5_quickbar.html`, `public/js/kivi.Finance5Quickbar.js`) | `94e8c8802`, `bb269912a` |
+| 5 | Responsive Schicht (`finance5/responsive.less`, `public/js/kivi.Finance5Nav.js`): Menüüberzug, einspaltige Masken, Aktionsleiste ohne Beschnitt | `ea8b49f02`, `7596cc1f3`, `0cb4f88b8` |
+| 6 | Jahresvorauswahl in Rechnungs- und Hauptbuchliste (`SL/Helper/Finance5.pm`, `bin/mozilla/{ar,gl}.pl`) | `f7e2cac65`, `fa4483939` |
+| 7 | Abnahme: `doc/finance5-abnahme.md` | dieser Commit |
+
+Upstream ist mit `781c26772` auf die Spitze `65dc5c130` zusammengeführt. Offen aus der
+Abnahme: siebzehn Punkte des Plan-Führers plus vier eigene Befunde, alle in
+`doc/finance5-abnahme.md`, Abschnitt 5.
 
 ## Datenpolitik — vor jedem Push prüfen
 
@@ -158,11 +189,14 @@ FCGI-Worker: `%SL::Menu::menu_cache` hängt am Prozess. Nach jedem Deploy mit ge
 `menus/`- oder `SL/Layout/`-Dateien also Worker neu starten, bevor man ein Ergebnis
 beurteilt.
 
-Die Testsuite läuft vollständig. Gemessen am 2026-12-08 auf diesem Rechner:
+Die Testsuite läuft vollständig. Gemessen am 2026-12-09 auf diesem Rechner
+(nach dem Upstream-Merge `781c26772`):
 `PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl` → `Result: PASS`,
-`Files=122, Tests=44709`, rund 6,5 Minuten (`t/000setup_database.t` läuft vorher und zählt
-in `Files` nicht mit). Die Zahlen wachsen mit jeder neuen Testdatei; `Files=118,
-Tests=44659` war der Stand vor den drei Tests aus dem GUI-Plan. Es gibt **keine
+`Files=126, Tests=44847`, rund 6,2 Minuten (`t/000setup_database.t` läuft vorher und zählt
+in `Files` nicht mit). Die Zahlen wachsen mit jeder neuen Testdatei; `Files=122,
+Tests=44709` war der Stand am 2026-12-08, `Files=118, Tests=44659` vor den Tests aus
+dem GUI-Plan. Die Abnahme der Oberfläche und ihre Gates stehen in
+`doc/finance5-abnahme.md`. Es gibt **keine
 vorbestehenden Fehlschläge**, gegen die ein Task verstoßen könnte — mit einer
 Ausnahme, die am 2026-12-09 auftrat und nicht aus diesem Zweig stammt:
 `t/wh/inventory.t` Prüfungen 35 und 53 („Comments for assembly with service
