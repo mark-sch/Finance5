@@ -53,6 +53,7 @@ use SL::DB::RecordTemplate;
 use SL::DB::Tax;
 use SL::DB::EmailJournal;
 use SL::DB::ValidityToken;
+use SL::Helper::Finance5;
 use SL::Helper::Flash qw(flash flash_later);
 use SL::Locale::String qw(t8);
 use SL::Presenter::Tag;
@@ -1121,6 +1122,11 @@ sub ar_transactions {
 
   my %params   = @_;
   report_generator_set_default_sort('transdate', 1);
+
+  # Jahresvorauswahl des Legacy-Zweigs (e745f1c82): ohne Datumsangabe erscheint
+  # das laufende Jahr. Eingeschoben, wo die Request-Parameter zur Suche werden;
+  # gesetzte Werte — Lesezeichen, ausgefüllte Maske — bleiben unberührt.
+  SL::Helper::Finance5::preselect_year($form, from => 'transdatefrom', to => 'transdateto');
 
   AR->ar_transactions(\%myconfig, \%$form);
 

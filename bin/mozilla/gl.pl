@@ -47,6 +47,7 @@ use SL::DB::ValidityToken;
 use SL::DB::GLTransaction;
 use SL::FU;
 use SL::GL;
+use SL::Helper::Finance5;
 use SL::Helper::Flash qw(flash flash_later);
 use SL::IS;
 use SL::ReportGenerator;
@@ -463,6 +464,11 @@ sub generate_report {
   # was passiert hier?
   report_generator_set_default_sort("$form->{datesort}", 1);
 #  report_generator_set_default_sort('transdate', 1);
+
+  # Jahresvorauswahl wie im Legacy-Zweig (e745f1c82): ohne Datumsangabe erscheint
+  # das laufende Jahr. Das Journal führt seine Grenzen in datefrom/dateto —
+  # dieselben Namen wie in gl/search.html, nicht die der Rechnungsliste.
+  SL::Helper::Finance5::preselect_year($form, from => 'datefrom', to => 'dateto');
 
   GL->all_transactions(\%myconfig, \%$form);
 
