@@ -6,14 +6,15 @@ Legacy-Zweig `f5/legacy-2018.4.80`. Sie ist so geschrieben, dass sie ohne Kenntn
 der Planungssitzung abarbeitbar ist: jeder Prüfpunkt nennt Weg, Erwartung und die
 Bedeutung eines Fehlschlags.
 
-Vermessen am 2026-12-09 auf node01, Stand `781c26772` auf Zweig `f5/gui`
-(upstream-seitig gemerged bis `65dc5c130`). Diese Liste selbst entsteht im
-Abnahme-Commit danach und ändert nichts an der Oberfläche.
+Vermessen am 2026-12-09 auf node01, Stand `781c26772` auf dem damaligen Zweig
+`f5/gui` (upstream-seitig gemerged bis `65dc5c130`), zusammengeführt in `master`
+als `ffcb595b1` am selben Tag. Diese Liste selbst entsteht im Abnahme-Commit
+danach und ändert nichts an der Oberfläche.
 
 Dieses Verzeichnis `/home/mark/git/kivitendo-erp` ist zugleich der
-Apache/FCGI-Auslieferungspfad (siehe `AGENTS.md`, „Verzeichnis und Remotes"). Der
-Zweig `f5/gui` ist weder in `master` eingespielt noch gepusht — ein Leser auf
-`master` findet dieses Dokument dort nicht.
+Apache/FCGI-Auslieferungspfad (siehe `AGENTS.md`, „Verzeichnis und Remotes").
+`master` ist **nicht gepusht** — auf GitHub steht weiterhin der Stand
+`e3011d9c5`; ein Leser dort findet dieses Dokument also noch nicht.
 
 **Prüfen, ohne diese Liste zu überschreiben.** Ergebnisse in eine Kopie oder in ein
 separates Protokoll schreiben — die beiden letzten Spalten sind dafür vorgesehen.

@@ -54,7 +54,7 @@ Regeln daraus:
   schon überholt, bevor sie je nachgemessen wurde. Nach Dateien aufgeschlüsselt steht der
   Stand unten bei „Stand der Portierung", die Zahl selbst im folgenden Satz für den Zweig,
   der gepusht wird.
-  Auf dem Oberflächenzweig `f5/gui` sind es nach dem Upstream-Merge `781c26772` und
+  Auf `master` sind es nach dem Upstream-Merge `781c26772` und
   der Abnahme-Doku 202 Dateien, 60 davon außerhalb von `templates/`. Erlaubnisliste und Begründung
   jeder berührten Upstream-Datei: `doc/finance5-abnahme.md`, Abschnitt 4.2 — der
   Abgleich muss leer ausgehen.
@@ -96,7 +96,7 @@ Der ausführliche Umsetzungsplan mit einzeln abarbeitbaren Tasks liegt in
   auflösen. Bewusst nicht übernommen: `Thumbs.db` (Windows-Vorschaucache). Doppelte
   Datei: `lx-office-erp.png` ist bytegleich mit `finance5.png` und nur wegen der
   Referenzen im alten Zweig mit drin.
-* **Die Oberfläche** (Zweig `f5/gui`, Tasks 1 bis 6 des Plans): Theme über die
+* **Die Oberfläche** (Tasks 1 bis 6 des Plans, am 2026-12-09 als `ffcb595b1` in `master`): Theme über die
   LESS-Hooks in `public/css/design40/less/finance5/`, Layoutklasse
   `SL/Layout/Finance5.pm` mit dem Wrapper `finance5-skin`, `menustyle = finance5`
   in beiden Masken wählbar, Menü auf die elf 2013er Top-Level überlagert
@@ -120,8 +120,8 @@ master f5/legacy-2018.4.80` listet von den zwölf nur noch die offenen):
 | `6f4e74ba4` | 2026-03-11 | Startskripte für zwei Umgebungsserver | Umgebungsbezogen, gehört nicht in ein öffentliches Repo |
 | `d5985c99a`, `cf416f59e`, `5d28b3d98`, `1ce85eb0c`, `661da1f95` | 2018–2020 | Versionsnummern, README, eine Bilddatei | erledigt oder gegenstandslos |
 
-Die GUI war der große Brocken und ist auf `f5/gui` durchgearbeitet (Plan: Tasks 0 bis
-6, Abnahme: Task 7). Die 2013er Dateien `menus/erp.ini`,
+Die GUI war der große Brocken und ist durchgearbeitet (Plan: Tasks 0 bis
+6, Abnahme: Task 7, zusammengeführt in `master` als `ffcb595b1`). Die 2013er Dateien `menus/erp.ini`,
 `templates/webpages/menu/header.html`, `login_screen/user_login.html`,
 `login/company_logo.html` und `admin/adminlogin.html` existieren in 4.1.1 nicht mehr
 (heute `menus/user/` und `templates/design40_webpages/`) und wurden nachgebaut, nicht
