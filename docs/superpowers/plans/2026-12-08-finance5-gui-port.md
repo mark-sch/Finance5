@@ -1306,13 +1306,32 @@ git commit -m "Responsiver Rahmen, Menüüberzug und einspaltige Masken"
 Der einzige funktional eingreifende Legacy-Commit, der das Benutzererlebnis direkt betrifft: `e745f1c82` (2016-02-12) setzte in den Rechnungs- und Hauptbuchübersichten das Jahr voraus, statt alle Belege zu zeigen. Die 2013er Umsetzung kann nicht übernommen werden — die betroffenen Templates und Controller haben andere Namen.
 
 **Files:**
-- Modify: `SL/Controller/Invoice.pm` (Voraussetzung der Filter)
-- Modify: `SL/Controller/GLTransaction.pm` — existiert der Listen-Controller dort nicht, den aus `menus/user/00-erp.yaml` mit `action: GL/list` bzw. `reports_list_transactions` ermitteln und dort arbeiten
+- Create: `SL/Helper/Finance5.pm` — ein Helfer für beide Listen, kein zweites Mechanismus.
+  Die Legacy-Scripts teilen sich das Paket `main` und laden einander
+  (`bin/mozilla/io.pl:1178`), zwei gleichnamige Helfer mit verschiedenen Feldnamen wären ein
+  Last-Write-Wins gewesen.
+- Modify: `bin/mozilla/ar.pl` — die Rechnungsliste liegt dort, nicht in
+  `SL/Controller/Invoice.pm`: der Controller hat keinen Listen-Action, Liste ist
+  `bin/mozilla/ar.pl:1114` (`sub ar_transactions` → `SL::AR.pm:653`, Felder
+  `transdatefrom`/`transdateto`).
+- Modify: `bin/mozilla/gl.pl` — `SL/Controller/GLTransaction.pm` existiert nicht, und
+  `reports_list_transactions` führt auf `SL/Controller/ListTransactions.pm`
+  (Kontenübersichten, `CA->all_transactions`). Das Hauptbuchjournal ist der Knoten
+  `general_ledger_reports_journal` (`gl.pl?action=search`), Suche in `bin/mozilla/gl.pl:438`
+  (`sub generate_report` → `SL/GL.pm:301`, Felder `datefrom`/`dateto`).
 - Create: `t/controllers/finance5_year_preselect.t`
+
+Warum nicht in den Modelle `SL/AR.pm`/`SL/GL.pm`: `SL::AR::ar_transactions` ruft auch
+`bin/mozilla/cp.pl:196`, um im Zahlungsverkehr eine Rechnung über ihre Nummer zu finden. Ein
+Jahresfilter im Modell fände ältere Belege still nicht mehr.
 
 **Interfaces:**
 - Consumes: Menü-IDs (Task 3).
-- Produces: die beiden Parameter `transdatefrom`/`transdateto`, die im ersten Aufruf einer Liste auf den 1. Januar bis 31. Dezember des laufenden Jahres gesetzt sind.
+- Produces: die Datumsfelder der beiden Listen — `transdatefrom`/`transdateto` in der
+  Rechnungsliste, `datefrom`/`dateto` im Journal —, die im ersten Aufruf einer Liste auf den
+  1. Januar bis 31. Dezember des laufenden Jahres stehen, und zwar im **Format des Benutzers**,
+  weil sie denselben Weg nehmen wie eine abgeschickte Maske (`$locale->date` für die Kopfzeile,
+  SQL-Vergleich mit `DateStyle`; aus `2026-01-01` würde bei `dd.mm.yy` ein „2026. Januar 2001").
 
 - [ ] **Step 1: Verhalten der alten Version festhalten**
 
@@ -1382,6 +1401,12 @@ Aufruf dort, wo die Listenfilter aus dem Request gebaut werden — die Stelle vo
 grep -n "transdatefrom" SL/Controller/Invoice.pm | head -10
 ```
 An genau der Zeile, an der der Filter in die Suche geht, `_preselect_year` einschieben. Dasselbe Muster für den Hauptbuch-Controller.
+
+Umgesetzt (f7e2cac65) mit drei Abweichungen, die alle aus dem Quelltext folgen: der Helfer heißt
+`SL::Helper::Finance5::preselect_year` und nimmt die Feldnamen als Argumente (`from`/`to`), weil
+die Liste nicht in `SL/Controller/Invoice.pm` liegt und das Journal ein anderes Paar führt; die
+Werte kommen aus `DateTime->...->to_kivitendo` statt als ISO-Zeichenkette; und die Aufrufe sitzen
+in `bin/mozilla/ar.pl:1129` bzw. `bin/mozilla/gl.pl:471`, direkt vor dem Modellaufruf.
 
 - [ ] **Step 5: Test besteht**
 
@@ -1477,7 +1502,7 @@ einem Task angelastet wird.
 
 ```bash
 git grep -I -E -e "Think5" -e "DE[0-9]{9,}" HEAD -- templates users
-git diff --name-only upstream/master HEAD | grep -v "^templates/print\|^f5-images\|^public/css/design40\|^public/js/kivi.Finance5\|^menus/user/70\|^t/\|^doc/\|^docs/\|^AGENTS.md\|^README.md\|^LICENSE\|^templates/.gitignore\|^templates/design40_webpages/menu/finance5_quickbar.html\|^templates/design40_webpages/am/config.html\|^templates/design40_webpages/admin/edit_user.html\|^locale/\|^SL/Layout/Finance5\|^SL/Dispatcher.pm\|^SL/Layout/Dispatcher.pm\|^SL/DB/Helper/PriceTaxCalculator.pm\|^SL/Helper/UNECERecommendation20.pm\|^SL/Controller/\|^SL/Template/"
+git diff --name-only upstream/master HEAD | grep -v "^templates/print\|^f5-images\|^public/css/design40\|^public/js/kivi.Finance5\|^menus/user/70\|^t/\|^doc/\|^docs/\|^AGENTS.md\|^README.md\|^LICENSE\|^templates/.gitignore\|^templates/design40_webpages/menu/finance5_quickbar.html\|^templates/design40_webpages/am/config.html\|^templates/design40_webpages/admin/edit_user.html\|^locale/\|^SL/Layout/Finance5\|^SL/Dispatcher.pm\|^SL/Layout/Dispatcher.pm\|^SL/DB/Helper/PriceTaxCalculator.pm\|^SL/Helper/UNECERecommendation20.pm\|^SL/Helper/Finance5.pm\|^SL/Controller/\|^SL/Template/\|^bin/mozilla/ar\.pl$\|^bin/mozilla/gl\.pl$"
 ```
 Erwartet: der erste Befehl liefert die in `AGENTS.md` hinterlegte Grundlinie von 13 Treffern — nicht null, und nicht mehr. Ein neuer Treffer außerhalb dieser Liste ist ein Alarm und vor jedem Push aufzuklären. Der zweite Befehl muss leer sein: jede berührte Upstream-Datei steht in der Erlaubnisliste, und was nicht drin ist, braucht einen eigenen begründeten Commit.
 
@@ -1486,6 +1511,16 @@ Zur Erlaubnisliste: `SL/Template/LaTeX.pm`, `SL/Template/OpenDocument.pm` und
 Commit `99244c595` (escaptes HTML-Markup in Langtexten), der vor Planbeginn auf
 `master` landete. Sie bleiben in der Liste, sind aber kein GUI-Bestandteil und
 gehören in den Upstream-PR-Kandidaten, nicht in die Abnahme dieses Plans.
+
+`bin/mozilla/ar.pl` und `bin/mozilla/gl.pl` kommen aus Task 6: die Rechnungsliste und das
+Hauptbuchjournal liegen in diesen Legacy-Scripts, nicht in `SL/Controller/` — die dortigen
+Controller haben keinen Listen-Action bzw. existieren nicht. Jede der beiden Dateien trägt eine
+`use`-Zeile und einen Aufruf an der Stelle, wo die Request-Parameter in die Suche gehen
+(`bin/mozilla/ar.pl:1129`, `bin/mozilla/gl.pl:471`), sonst nichts. Weil die Modelle
+(`SL/AR.pm`, `SL/GL.pm`) von weiteren Seiten benutzt werden — `bin/mozilla/cp.pl:196` sucht dort
+Rechnungen über ihre Nummer —, war die Liste der richtige Ort und nicht das Modell.
+`SL/Helper/Finance5.pm` ist die gemeinsame Voraussetzung beider Aufrufe und eine neue Datei
+dieses Zweigs, keine geänderte Upstream-Datei.
 
 - [ ] **Step 5: Portierungsstand fortschreiben**
 
