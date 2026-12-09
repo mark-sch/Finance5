@@ -67,8 +67,6 @@ sub gelistet {
       || $html =~ m{<input[^>]*\bvalue="$id"[^>]*\bname="id\[\]"} ? 1 : 0;
 }
 
-my $anfang  = im_format(DateTime->new_local(year => $year,     month => 1,  day => 1));
-my $ende    = im_format(DateTime->new_local(year => $year,     month => 12, day => 31));
 my $vor_anf = im_format(DateTime->new_local(year => $year - 5, month => 1,  day => 1));
 my $vor_end = im_format(DateTime->new_local(year => $year - 5, month => 12, day => 31));
 
@@ -173,10 +171,14 @@ ok(gelistet($liste_mit_datum, $rechnung_alt->id), 'Lesezeichen mit Datum: alte R
 # Gegenseite mit dem laufenden Jahr, wird „alles bis vor fünf Jahren" leer und
 # „alles ab vor fünf Jahren" endet still am 31.12.
 #
-# Das offene Feld ist nur am Formular abzulesen, und das ist bei leerer Liste
-# gar nicht da: SL::ReportGenerator.pm:416 zeichnet die Export-Verstecktfelder
-# nur, wenn Daten da sind. „kein Feld" und „offenes Feld" fallen dort zusammen,
-# der Belegbestand ist in diesem Fall also der eigentliche Nachweis.
+# Das offene Feld ist am Formular der Liste abzulesen, auch wenn die Liste leer
+# ist: die Export-Verstecktfelder hängen in html_report.html:75-77 am Block
+# SHOW_EXPORT_BUTTONS (SL::ReportGenerator.pm:416), und der ist zwar an
+# data_present gekoppelt — gemessen zeichnet die Liste die Felder trotzdem, der
+# 1999er-Zeitraum liefert null Zeilen und ein leeres transdatefrom. „kein Feld"
+# und „offenes Feld" fallen also nicht zusammen. Der Belegbestand bleibt die
+# nachtragende Sicherung: er zeigt, dass die offene Gegenseite wirklich nicht in
+# die Suche ging, nicht nur, dass sie im Formular fehlt.
 my ($liste_bis) = make_request('ar', 'ar_transactions', vc => 'customer', open => 1, closed => 1,
                                transdateto => $vor_end);
 is(tag(filterwert($liste_bis, 'report_generator_hidden_transdatefrom')), '(leer)',

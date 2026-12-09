@@ -42,9 +42,10 @@ is_deeply([ sort map { $_->{id} } @tops ], [ sort(@expected, qw(develop webshop)
           'genau die dreizehn erwarteten Top-Level, kein zusätzliches Tab');
 
 # 3) Die Schnellzugriffs-IDs müssen existieren, sonst bleibt die Leiste leer.
-#    Pflichtprüfung, nicht optional: alle neun IDs in SL/Layout/Finance5.pm sind
-#    Knoten anderer Menüdateien — 4.1.1 selbst oder 10-*/90-*. Benennt oder
-#    entfernt Upstream einen davon, baut die Leiste ersatzlos eine tote Kachel
+#    Pflichtprüfung, nicht optional: acht der neun IDs in SL/Layout/Finance5.pm sind
+#    Knoten anderer Menüdateien — 4.1.1 selbst oder 10-*/90-*; die neunte,
+#    `finance5_sales_orders`, legt dieser Zweig in 70-finance5.yaml selbst an. Benennt oder
+#    entfernt Upstream einen der acht, baut die Leiste ersatzlos eine tote Kachel
 #    weniger, und hier fällt das auf.
 require SL::Layout::Finance5;
 my @missing = grep { !$ids{$_} } SL::Layout::Finance5->quickbar_nodes;

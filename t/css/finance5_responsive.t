@@ -106,14 +106,16 @@ my @fremde = sort grep { !/^(?:479|767|1023|1110)$/ } keys %seen;
 is_deeply(\@fremde, [], 'keine eigenen Breakpoints erfunden');
 
 # Selektoren, die niemand rendert, sind toter Code. Nachgeprüft am Baum:
-#   grep -ho 'mx-[a-z][a-z-]*' templates/design40_webpages/ SL public/js  → 0
+#   grep -hoE 'mx-[A-Za-z0-9][-A-Za-z0-9_]*' templates/design40_webpages/ SL public/js  → 0
 # Die mx-Namen sind Upstream-Mischungen (mixins.less:57 .mx-thead-th, aufgerufen
 # als .mx-thead-th() in tables.less:303,693,809); als Klasse setzt sie niemand.
 #
 # Das Muster fängt jeden mx-*-Namen, nicht nur die drei, die einmal durchgefallen
-# sind — sonst setzt jemand die nächste Mischung als Selektor, und der Wächter
-# schweigt, während sein Kommentar Vollständigkeit behauptet.
-my @tote = ohne_kommentare($less . $theme . $rahmen) =~ /\bmx-[a-z][a-z-]*\b/g;
+# sind — auch Namen mit Ziffern und Großbuchstaben wie `mx-h3-caption`, die ein
+# Muster `[a-z][a-z-]*` durchgelassen hätte. Sonst setzt jemand die nächste
+# Mischung als Selektor, und der Wächter schweigt, während sein Kommentar
+# Vollständigkeit behauptet.
+my @tote = ohne_kommentare($less . $theme . $rahmen) =~ /\bmx-[A-Za-z0-9][-A-Za-z0-9_]*/g;
 # is_deeply statt unlike: ein Treffer wird als Liste der Fundstellen ausgegeben,
 # nicht als die drei Dateien.
 is_deeply(\@tote, [],
@@ -121,7 +123,7 @@ is_deeply(\@tote, [],
 
 # .finance5-table-scroll war als Tabellenwrapper gedacht und ist weg: keine
 # Vorlage, kein Perl und kein Skript rendert die Klasse. Tabellen scrollen über
-# Upstreams .horizontal-scroll-wrapper (main.less:560), das unten mit eigener
+# Upstreams .horizontal-scroll-wrapper (main.less:561), das unten mit eigener
 # Nadel belegt ist. Der Name bleibt hier verboten, damit er nicht als zweite
 # Spur einer zweiten Scrollmethode zurückkehrt.
 my @ohne_nutzer = ohne_kommentare($less . $theme . $rahmen) =~ /\bfinance5-table-scroll\b/g;

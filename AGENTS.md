@@ -49,9 +49,11 @@ Regeln daraus:
   Über den Graft sind die 2013er-Bäume Ahn von `master`; ein Rückwärtsmerge würde sie
   wieder in die Höhe holen.
 * `git log upstream/master..master` zeigt ~46 Commits, weil die ganze Legacy-Historie
-  erreichbar ist. Maßstab ist der Inhalt: `git diff upstream/master master` (136 Dateien,
-  davon drei außerhalb von `templates/`: `README.md`,
-  `SL/DB/Helper/PriceTaxCalculator.pm`, `SL/Helper/UNECERecommendation20.pm`).
+  erreichbar ist. Maßstab ist der Inhalt: `git diff upstream/master master`. Für `master`
+  wird die Dateizahl hier nicht mitgeführt — sie hängt an jedem Upstream-Merge und war
+  schon überholt, bevor sie je nachgemessen wurde. Nach Dateien aufgeschlüsselt steht der
+  Stand unten bei „Stand der Portierung", die Zahl selbst im folgenden Satz für den Zweig,
+  der gepusht wird.
   Auf dem Oberflächenzweig `f5/gui` sind es nach dem Upstream-Merge `781c26772` und
   der Abnahme-Doku 202 Dateien, 60 davon außerhalb von `templates/`. Erlaubnisliste und Begründung
   jeder berührten Upstream-Datei: `doc/finance5-abnahme.md`, Abschnitt 4.2 — der
@@ -166,7 +168,7 @@ git rev-list --objects --all | grep -c templates/think5      # muss 0 sein
 ```
 
 Das Muster darf **kein Leerzeichen** nach der Länderkennung verlangen: die getrackten IBANen
-stehen ohne Leerzeichen (`DE87430609674004283800`), das frühere Muster
+stehen ohne Leerzeichen (voll ausgeschrieben in den Vorlagen, hier als `DE87…`), das frühere Muster
 `DE[0-9]\{2\} [0-9]\{18,20\}` lief deshalb wirkungslos ins Leere. Ebenso nötig ist `-E`:
 ohne es liest `git grep` (2.56.1 auf diesem Rechner) `{9,}` wörtlich, und der Lauf wäre
 schon wieder leer.
@@ -176,12 +178,17 @@ zur Kenntnis nehmen. Er liefert 13 Treffer, alle in `templates/print/*/firma/`. 
 Zeilen stehen inhaltlich genauso in `upstream/master` (dessen eigene Demo-Werte `DE50…`,
 `DE29…` und `DE87…`), zwei nicht: in `templates/print/RB/firma/euro_account.tex:5` steht
 `DE87…` jetzt unter `\bic`, und `templates/print/RB/firma/ident.tex:6` trägt die USt-IdNr.
-`DE238288407` — der einzige Wert, den `upstream/master` nicht enthält. Beide Dateien sind
+`DE238…` — der einzige Wert, den `upstream/master` nicht enthält. Beide Dateien sind
 absichtlich übernommen und bereits im öffentlichen Legacy-Zweig `f5/legacy-2018.4.80`
 enthalten, also keine neue Preisgabe; zu bereinigen sind sie erst vor einem Upstream-PR
 (siehe Liste weiter oben). Ein Alarm ist der Lauf erst bei einem Treffer **außerhalb** von
 `templates/print/*/firma/`, bei `Think5` selbst (aktuell 0 Treffer) oder in einer Datei, die
 es in `upstream/master` nicht gibt.
+
+Der Lauf scannt **nur** `templates` und `users` — `AGENTS.md` selbst also nicht, und die
+Datei darf sich nicht auf das Gate verlassen: Kennungen stehen hier gekürzt (`DE87…`,
+`DE238…`) und Datenbanknamen nur als Gattung, die echten Namen leben in `AGENTS.local.md`.
+Gegenprüfung vor jedem Push: `grep -nE "DE[0-9]{9,}" AGENTS.md` — muss leer sein.
 
 ## Verifikation
 
@@ -268,8 +275,10 @@ superuser_user     = postgres
 superuser_password =
 ```
 
-Die Suite benutzt diese Datenbank zugleich als Auth-Datenbank (`SL/Auth.pm:142`), rührt
-`think5` und `f5-auth` also nicht an. `t/000setup_database.t` wirft sie bei jedem Aufruf
+Die Suite benutzt diese Datenbank zugleich als Auth-Datenbank (`SL/Auth.pm:142`), rührt die
+produktive Mandantendatenbank und die Auth-Datenbank der Produktion also nicht an — ihre
+Namen stehen nur in `AGENTS.local.md` und werden hier nicht wiederholt.
+`t/000setup_database.t` wirft sie bei jedem Aufruf
 weg und legt sie neu an — während eines laufenden Testpasses keine zweite DB-Suite starten.
 Da `superuser_user` gleich `user` ist, wird kein zweiter Verbindungshandle geöffnet.
 

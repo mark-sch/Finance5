@@ -42,7 +42,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
   /* Kein eigener keydown-Handler: ein echtes <button>-Element löst für
      Leertaste und Enter selbst einen Klick aus, und ein zweiter Handler würde
-     jeden Druck doppelt zählen. */
+     jeden Druck doppelt zählen. kivi.Finance5Quickbar.js:54-56 wählt bewusst den
+     anderen Weg — dort steht ein keydown-Handler, dessen preventDefault gerade
+     diesen nativen Klick verhindert; beide Knöpfe sind per Tastatur bedienbar,
+     nur nicht auf dieselbe Weise. Wer hier einen Handler ergänzt, muss ihn mit
+     demselben preventDefault ausstatten. */
   knopf.addEventListener('click', () => {
     offen = !offen;
     wenden();

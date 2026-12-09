@@ -407,7 +407,16 @@ git diff --name-only upstream/master HEAD | grep -v "^templates/print\|^f5-image
   (aktuell 0) oder in einer Datei, die es in `upstream/master` nicht gibt. Vor dem
   Upstream-PR sind `templates/print/RB/firma/{ident.tex,euro_account.tex,briefkopf.png}`
   zu neutralisieren.
+- **`AGENTS.md` von diesem Lauf nicht erfasst** — der Befehl scannt nur `templates` und
+  `users`. Genau deshalb dürfen in `AGENTS.md` keine vollständigen Kennungen stehen:
+  IBAN und USt-IdNr sind dort mit `DE87…` und `DE238…` abgekürzt, die Datenbanknamen heißen
+  „die produktive Mandantendatenbank" und „die Auth-Datenbank der Produktion", und die
+  echten Namen stehen nur in `AGENTS.local.md`, das über `.git/info/exclude` ausgeschlossen
+  ist (Zeile 2 des Befehls bestätigt dasselbe für `templates/think5/`). Wer in `AGENTS.md`
+  ausschreibt, umgeht das Gate — vor jedem Push deshalb zusätzlich
+  `grep -nE "DE[0-9]{9,}" AGENTS.md`, das muss leer sein.
 - **Erwartung Zeile 2: `0`.**
+
 **Legende zur Erlaubnisliste** — jeder Eintrag des dritten Befehls (Code oben) mit
 Herkunft und Grund. Bei Präfixen gilt die Begründung für alle darunter fallenden
 Dateien der Diff-Liste.
@@ -423,7 +432,7 @@ Dateien der Diff-Liste.
 | `^templates/.gitignore` | `2a9a4e370` | **Datenpolitik**: echtes Mandantengut (`think5`, `deltamind`, `demo*`) dauerhaft aus dem Track, Regel vom alten Zweig übernommen |
 | `^public/js/kivi.Finance5`, `^templates/design40_webpages/menu/finance5_quickbar.html`, `^SL/Layout/Finance5` (`.pm`, `Quickbar.pm`), `^SL/Helper/Finance5.pm`, `^public/css/design40/less/finance5/`, `^menus/user/70` | Tasks 1-6 | **neue Dateien**, keine Upstream-Dateien — Konflikte nur, wenn upstream dieselben Pfadnamen erfindet (Zeile 11) |
 | `^templates/print`, `^f5-images`, `^README.md`, `^LICENSE` | vor dem Plan | übernommen: Druckvorlagensätze (`RB` angepasst, `marei`/`mersiha` eigen, `Standard` mit sechs Spenderdateien aus `8cc7d44ba`), Skin-Bilder, README, Lizenz — alles Bestand der `master`-Linie, nicht dieses Plans |
-| `^AGENTS.md`, `^doc/`, `^docs/`, `^t/` | alle Tasks | Doku dieses Zweigs und **neue** Testdateien (`t/` enthält ausschließlich Eigenerzeugtes: `t/css/`, `t/layout/`, `t/menu/`, `t/template/`, `t/controllers/`, `t/structure/finance5_upstream_touches.t`) |
+| `^AGENTS.md`, `^doc/`, `^docs/`, `^t/` | alle Tasks | Doku dieses Zweigs und **neue** Testdateien. `t/` ist überwiegend Upstream-Bestand — 118 Testdateien in `upstream/master`, 127 hier; keine Upstream-Testdatei ist verändert oder gelöscht. Der Zweig legt seit Planbeginn **acht** eigene darunter: `t/css/finance5_theme.t` (`f30621bd1`), `t/layout/finance5_dispatcher.t` (`adade538f`), `t/controllers/finance5_menustyle_choice.t` (`ebed9ac72`), `t/menu/finance5_menu.t` (`6d98db7f9`), `t/css/finance5_responsive.t` (`ea8b49f02`), `t/layout/finance5_quickbar.t` und `t/template/design40_menu_render.t` (`94e8c8802`), `t/controllers/finance5_year_preselect.t` (`f7e2cac65`). Neunte neue Datei ist `t/template/format_html.t` aus dem Parallel-Fix `99244c595` vor Planbeginn (Zeile `^SL/Template/` oben), also kein GUI-Bestandteil |
 | `^SL/Dispatcher.pm` | — | **von diesem Zweig nie berührt** (Diff gegen `upstream/master` ist leer); Listenmitglied nur, weil die Request-Kette je nach Ausprägung dort anfassen *könnte* — bewusst toleriert, damit künftige Griffe nicht sofort als Liste versagt aussehen |
 
 Die Liste ist bei mehreren Präfixen **bewusst permissiv**: `^SL/Controller/`,
@@ -617,19 +626,24 @@ Testwächter A10, A11, A13, A14, A22, A23; Betrieb und Umgebung A15, A17, A21.
   `t/test.pl`/die betroffenen Suiten auf UTF-8-Ausgabe stellen, oder Beschreibungen
   durchgehend ASCII halten. Nicht Gate-relevant.
 
-### A10 — `mx-`-Guard erfasst keine Namen mit Ziffern oder Großbuchstaben
+### A10 — `mx-`-Guard scannt nur drei Dateien
 
 - **Herkunft:** Task 5 (`7596cc1f3`), Wächter in `t/css/finance5_responsive.t`
-  Prüfung 11.
-- **Befund:** Das Muster (`mx-[a-z][a-z-]*`) erfasst nur Namen aus Kleinbuchstaben
-  und Bindestrichen; ein Name wie `mx-h3-caption` rutscht durch. Der Guard scannt
-  außerdem nur drei Dateien (`theme.less`, `finance5.less`, `responsive.less`), nicht
-  die Upstream-Hooks `custom.less`/`custom_less_variables.less`.
+  Prüfung 9 (Muster Zeile 116, assertion Zeilen 119-120).
+- **Nachgezogen (Hygiene-Commit nach der Abnahme):** das Muster war
+  `mx-[a-z][a-z-]*` und erfasste damit nur Namen aus Kleinbuchstaben und
+  Bindestrichen — ein Name wie `mx-h3-caption` wäre durchgerutscht, während der
+  Kommentar Vollständigkeit behauptete. Es heißt jetzt `mx-[A-Za-z0-9][-A-Za-z0-9_]*`
+  und fängt Ziffern und Großbuchstaben mit; der Nadeltest läuft unverändert auf null
+  Treffer, weil die drei betroffenen Regeln weg sind.
+- **Befund (bleibt):** Der Guard scannt nur drei Dateien (`theme.less`,
+  `finance5.less`, `responsive.less`), nicht die Upstream-Hooks
+  `custom.less`/`custom_less_variables.less`.
 - **Sorge:** Der Guard soll tote Upstream-Mischungsnamen aus den **eigenen** Regeln
   fernhalten; die Hooks sind bewusst nicht gemeint, weil dort keine Finance5-Regeln
   stehen sollen — siehe `public/css/design40/less/finance5/README.md`.
-- **Wenn verschärft werden soll:** Muster auf `mx-[A-Za-z0-9-]+` und Dateiliste
-  prüfen, dann die Nadel selbst nachziehen.
+- **Wenn verschärft werden soll:** Dateiliste prüfen und die Nadel selbst nachziehen —
+  am Muster ist nichts mehr offen.
 
 ### A11 — `stufe()` im Responsive-Test ankert am ersten Vorkommen der Breite
 
@@ -827,24 +841,31 @@ Testwächter A10, A11, A13, A14, A22, A23; Betrieb und Umgebung A15, A17, A21.
 
 - **Herkunft:** Task 2b, Nebenbefund (`task-2b-report.md`, Abschnitt
   „Nachweis über den grep hinaus"); für diese Abnahme fortgeschrieben durch
-  `t/template/design40_menu_render.t` (`d5aa44579`, Task 4).
+  `t/template/design40_menu_render.t` (`94e8c8802`, Task 4).
 - **Befund:** `t/Support/Templates.pm:135-149` sammelt nur per `->display`
   referenzierte Vorlagen ein. `admin/edit_user.html` läuft über
   `->render('admin/edit_user', …)` (`SL/Controller/Admin.pm:617`) — die Datei war
   zwar vorhanden, aber `t/004template.t` hat nie über sie gesagt, ob sie syntaktisch
   läuft. Analog die neue `menu/finance5_quickbar`: sie hängt an
-  `->render('menu/finance5_quickbar', …)` (`SL/Layout/Finance5.pm:103`), also
-  außerhalb des Sammlers. Beide Lücken sind heute dadurch gedeckt, dass
-  `t/template/design40_menu_render.t` die Leisten-Vorlage einmal mit Einträgen und
-  einmal leer durch echten TT-Render laufen lässt; `edit_user.html` bleibt — bis
-  Task 6 dort denselben Nachweis führte (Renderlauf mit echtem
-  `all_menustyles`-Schlüssel, `finance5_year_preselect.t`-Gegenstück der
-  Menüstil-Auswahl). Ein allgemeiner Strukturtest für alle
+  `->render('menu/finance5_quickbar', …)` (`SL/Layout/Finance5/Quickbar.pm:44`), also
+  außerhalb des Sammlers. Die Leisten-Vorlage ist zweifach gedeckt, aber nicht so, wie
+  diese Zeile anfangs behauptete: `t/template/design40_menu_render.t` sucht alle
+  `->render`-Partials der Layout-Klassen und **kompiliert** sie über
+  `Template::Provider->fetch` — es wird nichts ausgegeben. Einen echten Renderlauf mit
+  Einträgen fährt `t/layout/finance5_dispatcher.t` (Zeilen 69-131, `$layout->pre_content`
+  und die Kacheln darin); der leere Fall rendert bewusst gar nichts, denn
+  `Quickbar.pm:42` bricht mit `return ''` ab, bevor der Presenter überhaupt erreicht ist
+  (`t/layout/finance5_quickbar.t:72` hält fest, dass die Leiste dann gar nichts zeichnet).
+  `edit_user.html` bleibt offen: nachgeprüft ist dort nur die Bindung an
+  `all_menustyles` im Dateitext (`t/controllers/finance5_menustyle_choice.t:64-67`), ein
+  TT-Renderlauf durch die Maske existiert nicht. Ein allgemeiner Strukturtest für alle
   `->render`-Vorlagen wäre die eigentliche Lösung und ist **offen** —
   Upstream-Anfrage oder eigener Nachzug, nicht Teil dieses Plans.
 - **Folge für die Abnahme:** Wo diese Liste Compile-Prüfung durch
   `t/004template.t` anführt, gilt sie nur für `->display`-Vorlagen;
-  Leisten-Vorlage und Admin-Maske sind durch die genannten Renderläufe belegt.
+  die Leisten-Vorlage ist durch Compile- (`design40_menu_render.t`) und echten
+  Renderlauf (`finance5_dispatcher.t`) belegt, die Admin-Maske dagegen **nicht** — dort
+  steht nur der Textvergleich auf `all_menustyles`.
 
 ### A24 — Der 1110px-Breakpoint trägt bewusst keine einzige Regel
 
@@ -860,9 +881,11 @@ Testwächter A10, A11, A13, A14, A22, A23; Betrieb und Umgebung A15, A17, A21.
 - **Offene Entscheidung:** gilt die Planvorgabe wörtlich (dann: 1110er-Stufe
   füllen, obwohl nichts umschlägt) oder gemessen (dann: Abweichung dokumentieren —
   dieser Punkt). Nachtrag der Abnahme: die 1023er-Stufe liegt in Upstream als
-  **`min-width`** (`responsive.less:66`), in der Finance5-Schicht als **`max-width`**
-  (`finance5/responsive.less:185`) — dieselbe Zahl, zwei gegenläufige Bedeutungen,
-  aus dem Plan so übernommen und in Abschnitt 2.9 der Liste als 1023er-Stufe mit
+  **Gerätebreite** — `responsive.less:66` bindet `(min-device-width: 768px) and
+  (max-device-width: 1023px)` —, in der Finance5-Schicht als **Viewportbreite**
+  (`finance5/responsive.less:106`, `max-width: 1023px`) — dieselbe Zahl, zwei
+  verschiedene Messgrößen,
+  aus dem Plan so übernommen und in Punkt A2 dieser Liste als 1023er-Stufe mit
   fünf Spuren gemessen beschrieben. Verwechselt werden können sie nur, wer die
   LESS-Dateien nebeneinander liest; im gebauten `style.css` stehen beide Ketten.
 - **Wenn es jemanden stört:** Nadel in `t/css/finance5_responsive.t` wäre schnell

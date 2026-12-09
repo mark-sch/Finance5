@@ -45,6 +45,12 @@ document.addEventListener('DOMContentLoaded', function() {
   apply(sicher(() => localStorage.getItem(KEY), null) === 'true');
 
   button.addEventListener('click', toggle);
+  // Der Handler zählt nicht doppelt: preventDefault nimmt dem <button> seinen
+  // nativen Klick zu Enter und Leertaste weg, also kommt genau ein toggle an.
+  // kivi.Finance5Nav.js:43-53 kommt ohne diesen Handler aus und verlässt sich
+  // auf ebenjenen nativen Klick — beide Wege sind richtig, nur einer pro Knopf.
+  // Wer hier preventDefault streicht oder dort ohne ihn einen Handler ergänzt,
+  // bekommt doppelt schaltende Knöpfe.
   button.addEventListener('keydown', event => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); }
   });
