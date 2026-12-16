@@ -253,9 +253,8 @@ Block wirkt nicht in die Blöcke danach hinein — wer nur eine Zeile `perl t/te
 `env -u PERL5LIB perl t/test.pl t/001compile.t` bricht mit `Can't locate Sys/CPU.pm` und
 `Result: FAIL`.
 
-```bash
-cd /home/mark/git/kivitendo-erp
-```
+Alle Befehle dieses Abschnitts laufen aus dem Projektwurzelverzeichnis — dem
+Verzeichnis, in dem `config/` und `SL/` liegen.
 
 Für interaktive Arbeit darf der Präfix auch einmalig gesetzt werden, mit
 `export PERL5LIB="$HOME/perl5/lib/perl5"` — Agent- und Skriptläufe erben ihn nicht über den
