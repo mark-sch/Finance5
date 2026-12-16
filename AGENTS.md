@@ -74,6 +74,34 @@ git cherry-pick -x <sha>                              # jetzt mit echtem Drei-We
 (Bugfix, Einheitentabelle, konfigurierbarer Produktname), als PR nach `kivitendo` —
 ein lokaler Zweig, den man jahrelang pflegen muss, ist teurer als ein Review.
 
+## Belegvorlagen aus häufigen Buchungen
+
+`scripts/belegvorlagen/` erzeugt aus den häufigsten Dialogbuchungen eines Mandanten
+Belegvorlagen (`record_templates`, Typ `gl_transaction`) und schreibt sie als prüfbaren
+SQL-Patch nach `scripts/belegvorlagen/out/`. Kivitendo kennt Belegvorlagen nur als Dialog
+**in** der Buchungsmaske (»mehr« → »Belegvorlagen«); ein Menüpunkt gibt es nicht, und
+neue Vorlagen entstehen dort einzeln von Hand. Das Werkzeug liest die häufigsten
+Buchungstexte, erzeugt daraus Vorlagen und spielt sie nach einem Trockenlauf ein:
+
+```bash
+scripts/belegvorlagen/belegvorlagen.sh clients            # Mandanten und Buchungszahlen
+scripts/belegvorlagen/belegvorlagen.sh extract --limit 30  # Patch nach out/
+scripts/belegvorlagen/belegvorlagen.sh test               # Transaktion mit ROLLBACK
+scripts/belegvorlagen/belegvorlagen.sh apply              # COMMIT nach Rückfrage
+scripts/belegvorlagen/belegvorlagen.sh verify             # angelegte Vorlagen listen
+```
+
+Die erzeugende Abfrage liegt in
+`scripts/belegvorlagen/sql/extract_top_gl_record_templates.sql` — Gruppe, Filter, Texte
+und die Dublettenregel `--nod` (je Kontenpaar höchstens eine Vorlage) sind dort änderbar.
+Details, Grenzen und die Handarbeit am Patch stehen in
+`scripts/belegvorlagen/README.md`. Beide INSERTs sind idempotent
+(`WHERE NOT EXISTS`), ein wiederholtes `apply` ist deshalb unkritisch.
+
+Die erzeugten Patchdateien enthalten echte Buchungsdaten eines Mandanten (Konten,
+Beträge, Buchungstexte). Sie liegen in `out/`, das über `out/.gitignore` ausgeschlossen
+ist, und dürfen nicht committet oder gepusht werden.
+
 ## Stand der Portierung
 
 Der ausführliche Umsetzungsplan mit einzeln abarbeitbaren Tasks liegt in
@@ -153,6 +181,9 @@ Abnahme: siebzehn Punkte des Plan-Führers plus sieben eigene Befunde (A18-A24),
   committet oder gepusht werden. Ebenso im alten Zweig — Regel nicht erfinden, beibehalten.
 * `AGENTS.local.md` ist über `.git/info/exclude` ausgeschlossen: Rechner, Adressen,
   Datenbanknamen, Zugangswege. Nie committen, nie in Tickets/Patches/Antworten zitieren.
+* `scripts/belegvorlagen/out/` (erzeugte SQL-Patches mit echten Buchungsdaten eines
+  Mandanten: Konten, Beträge, Buchungstexte) ist über `out/.gitignore` ausgeschlossen und
+  darf nicht committet oder gepusht werden.
 * Noch enthalten und zu bereinigen, bevor ein anderes Repo oder ein Upstream-PR daraus wird:
   `templates/print/RB/firma/{ident.tex,euro_account.tex,briefkopf.png}` — ersetzen die
   Upstream-Demo („kivitendo GmbH") durch eine namentlich genannte dritte Firma samt
@@ -165,7 +196,12 @@ Prüflauf vor einem Push:
 ```bash
 git grep -I -E -e "Think5" -e "DE[0-9]{9,}" HEAD -- templates users
 git rev-list --objects --all | grep -c templates/think5      # muss 0 sein
+git rev-list --objects --all | grep -c 'belegvorlagen/out/record_templates'   # muss 0 sein
 ```
+
+Der dritte Befehl zählt nur die erzeugten Patchdateien des Belegvorlagen-Werkzeugs:
+`out/.gitignore` selbst ist versioniert und erscheint in `git rev-list --objects`,
+deshalb der Filter auf `record_templates` — ohne ihn wäre das Ergebnis nie 0.
 
 Das Muster darf **kein Leerzeichen** nach der Länderkennung verlangen: die getrackten IBANen
 stehen ohne Leerzeichen (voll ausgeschrieben in den Vorlagen, hier als `DE87…`), das frühere Muster

@@ -1,0 +1,4 @@
+# Hier landen die erzeugten Patchdateien. Sie enthalten Buchungsdaten eines
+# echten Mandanten (Konten, Beträge, Buchungstexte) und dürfen nicht ins Repo.
+*
+!.gitignore
