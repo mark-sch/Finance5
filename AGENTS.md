@@ -54,7 +54,7 @@ Regeln daraus:
   schon überholt, bevor sie je nachgemessen wurde. Nach Dateien aufgeschlüsselt steht der
   Stand unten bei „Stand der Portierung", die Zahl selbst im folgenden Satz für den Zweig,
   der gepusht wird.
-  Auf `master` sind es nach dem Upstream-Merge `781c26772` und
+  Auf `master` sind es nach dem Upstream-Merge `d913d721e` und
   der Abnahme-Doku 202 Dateien, 60 davon außerhalb von `templates/`. Erlaubnisliste und Begründung
   jeder berührten Upstream-Datei: `doc/finance5-abnahme.md`, Abschnitt 4.2 — der
   Abgleich muss leer ausgehen.
@@ -142,7 +142,7 @@ Stand der Tasks (gemessen 2026-12-09, jeder Task nach einer Review-Runde abgesch
 | 6 | Jahresvorauswahl in Rechnungs- und Hauptbuchliste (`SL/Helper/Finance5.pm`, `bin/mozilla/{ar,gl}.pl`) | `f7e2cac65`, `fa4483939` |
 | 7 | Abnahme: `doc/finance5-abnahme.md` | dieser Commit |
 
-Upstream ist mit `781c26772` auf die Spitze `65dc5c130` zusammengeführt. Offen aus der
+Upstream ist mit `d913d721e` auf die Spitze `133784fd5` zusammengeführt. Offen aus der
 Abnahme: siebzehn Punkte des Plan-Führers plus sieben eigene Befunde (A18-A24), alle in
 `doc/finance5-abnahme.md`, Abschnitt 5.
 
@@ -197,10 +197,10 @@ FCGI-Worker: `%SL::Menu::menu_cache` hängt am Prozess. Nach jedem Deploy mit ge
 `menus/`- oder `SL/Layout/`-Dateien also Worker neu starten, bevor man ein Ergebnis
 beurteilt.
 
-Die Testsuite läuft vollständig. Gemessen am 2026-12-09 auf diesem Rechner
-(nach dem Upstream-Merge `781c26772`):
+Die Testsuite läuft vollständig. Gemessen am 2026-12-16 auf diesem Rechner
+(nach dem Upstream-Merge `d913d721e`):
 `PERL5LIB="$HOME/perl5/lib/perl5" perl t/test.pl` → `Result: PASS`,
-`Files=126, Tests=44847`, rund 6,2 Minuten (`t/000setup_database.t` läuft vorher und zählt
+`Files=126, Tests=44847`, rund 6,3 Minuten (`t/000setup_database.t` läuft vorher und zählt
 in `Files` nicht mit). Die Zahlen wachsen mit jeder neuen Testdatei; `Files=122,
 Tests=44709` war der Stand am 2026-12-08, `Files=118, Tests=44659` vor den Tests aus
 dem GUI-Plan. Die Abnahme der Oberfläche und ihre Gates stehen in
@@ -212,7 +212,9 @@ productions are ok") fallen mit `got: undef` gegen einen erwarteten Kommentar.
 Reproduziert mit den Zweigdateien auf den Stand davor zurückgesetzt; die Fälle
 hängen an datierten Lagerbewegungen und an der Sortierreihenfolge des
 Lagerjournals. Bis zur Klärung als bekannt-instabil führen und nicht den Tasks
-anlasten; Kandidat für ein Upstream-Issue.
+anlasten; Kandidat für ein Upstream-Issue. Am 2026-12-16 nach dem Upstream-Merge
+`d913d721e` trat der Fall nicht mehr auf — die Suite lief grün; ob er damit
+erledigt ist, bleibt offen, bis er mit datierten Beständen wieder auftritt.
 
 Zu übersprungenen Tests: Der `Result: PASS`-Sammler allein beweist dafür nichts, denn eine
 mit `plan skip_all` erklärte Suite meldet ebenfalls `PASS`. Beobachtet ist hier der
